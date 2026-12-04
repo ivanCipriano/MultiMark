@@ -241,7 +241,7 @@ def test_missing_tool_disables_the_attack(monkeypatch: pytest.MonkeyPatch) -> No
         assert (
             da.unavailable(attack_id)
             == da.DEMO_EXTRA_HINT
-            == "richiede pip install multimark[demo]"
+            == "requires pip install multimark[demo]"
         )
         r = da.apply_attack(attack_id, EXAMPLE, {})
         assert r.status == da.NOT_APPLICABLE and r.code == EXAMPLE

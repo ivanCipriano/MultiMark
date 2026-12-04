@@ -46,6 +46,11 @@ from multimark.embed import embed
 DEFAULT_KEY_ENV = "MULTIMARK_KEY"
 MESSAGE_BITS = 24
 MARKED_SUFFIX = ".marked"
+# Descrizione di ``--help`` (testo visibile: in inglese).
+DESCRIPTION = (
+    "MultiMark demonstrator: mark, verify and show a Python file with the frozen "
+    "configurations, or start the local web page."
+)
 # Repository della libreria (radice con ``.git``): i file di chiave lì dentro sono rifiutati.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -362,18 +367,18 @@ def unified_diff(original: str, marked: str, from_name: str, to_name: str) -> st
 # ---------------------------------------------------------------------------- testi della pagina
 # Spiegazioni leggibili dei motivi di fallimento della libreria (pagina web: avvisi, non tracce).
 REASON_TEXT: dict[str, str] = {
-    "empty": "Il codice è vuoto: incolla del codice Python o carica un file.",
-    "syntax_error": "Il codice non è Python valido (errore di sintassi): correggilo e riprova.",
-    "no_sites": "Nel codice non c'è nessun sito su cui scrivere o leggere bit: è troppo corto o "
-    "non ha costrutti marcabili (servono funzioni con variabili, confronti, assegnamenti).",
-    "rewrite_mismatch": "La riscrittura non si rilegge in modo coerente: il codice non può "
-    "portare il marchio con questa configurazione.",
+    "empty": "The code is empty: paste some Python code or upload a file.",
+    "syntax_error": "The code is not valid Python (syntax error): fix it and try again.",
+    "no_sites": "The code has no site to write or read bits on: it is too short or has no "
+    "markable constructs (it needs functions with variables, comparisons, assignments).",
+    "rewrite_mismatch": "The rewritten code does not read back consistently: this code "
+    "cannot carry the mark with this configuration.",
 }
 MESSAGE_HEX_DIGITS = 6
 
 
 def explain(reason: Optional[str]) -> str:
-    return REASON_TEXT.get(reason or "", f"Operazione non riuscita ({reason}).")
+    return REASON_TEXT.get(reason or "", f"Operation failed ({reason}).")
 
 
 def parse_hex_message(text: str) -> str:
@@ -381,7 +386,7 @@ def parse_hex_message(text: str) -> str:
     t = text.strip().replace("_", "").replace(" ", "")
     t = t[2:] if t.lower().startswith("0x") else t
     if not t or len(t) > MESSAGE_HEX_DIGITS or any(c not in "0123456789abcdefABCDEF" for c in t):
-        raise DemoError(f"il messaggio deve avere da 1 a {MESSAGE_HEX_DIGITS} cifre esadecimali")
+        raise DemoError(f"the message must have 1 to {MESSAGE_HEX_DIGITS} hex digits")
     return format(int(t, 16), f"0{MESSAGE_BITS}b")
 
 
@@ -556,7 +561,7 @@ def _key_options(sp: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="multimark-demo", description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(prog="multimark-demo", description=DESCRIPTION)
     sub = p.add_subparsers(dest="command", required=True)
 
     def common(sp: argparse.ArgumentParser) -> None:

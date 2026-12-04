@@ -78,18 +78,18 @@ def test_mark_then_verify(key: int) -> None:
     assert isinstance(outcome, demo.MarkOutcome) and outcome.code is not None
     assert at.text_area(key="marked_edit").value == outcome.code
     labels = {m.label: m.value for m in at.metric}
-    assert labels["Siti trovati"] == str(outcome.n_sites)
+    assert labels["Sites found"] == str(outcome.n_sites)
     diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
     assert len(diff) == 1
 
     at.button(key="verify_btn").click()
     at.run()
     assert not at.exception
-    assert [s.value for s in at.success] == ["Marchio rilevato."]
+    assert [s.value for s in at.success] == ["Watermark detected."]
     labels = {m.label: m.value for m in at.metric}
     tau = demo.PRESETS["multimark_prudent"].thresholds[demo.MODELS[0]]
-    assert labels[f"Soglia congelata ({demo.MODELS[0]})"] == f"{tau:.3f}"
-    assert float(labels["Punteggio"]) >= tau
+    assert labels[f"Frozen threshold ({demo.MODELS[0]})"] == f"{tau:.3f}"
+    assert float(labels["Score"]) >= tau
     _assert_no_key(at, key)
 
 
@@ -104,9 +104,9 @@ def test_edited_code_is_not_detected(key: int) -> None:
     v = at.session_state["verify"]
     assert isinstance(v, demo.VerifyOutcome)
     if v.detected:
-        assert [s.value for s in at.success] == ["Marchio rilevato."]
+        assert [s.value for s in at.success] == ["Watermark detected."]
     else:
-        assert [e.value for e in at.error] == ["Marchio non rilevato."]
+        assert [e.value for e in at.error] == ["Watermark not detected."]
     _assert_no_key(at, key)
 
 
@@ -147,7 +147,7 @@ def test_missing_key_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     st.cache_resource.clear()
     try:
         at = _app()
-        assert at.warning and "Chiave non disponibile" in at.warning[0].value
+        assert at.warning and "Key not available" in at.warning[0].value
         assert not at.button
     finally:
         st.cache_resource.clear()
@@ -205,7 +205,7 @@ def test_mark_attack_verify_restore(key: int) -> None:
     _apply(at, "T1.4", ratio=1.0)
     first = da.apply_attack("T1.4", marked, {"ratio": 1.0})
     assert at.text_area(key="marked_edit").value == first.code
-    assert "Il codice attaccato è ancora Python valido." in [s.value for s in at.success]
+    assert "The attacked code is still valid Python." in [s.value for s in at.success]
     diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
     assert len(diff) == 2  # inserimento e attacco
 
@@ -224,7 +224,7 @@ def test_mark_attack_verify_restore(key: int) -> None:
                                 demo.parse_hex_message("ABCDEF"))  # fmt: skip
     assert v == expected
     shown = [s.value for s in at.success] + [e.value for e in at.error]
-    assert ("Marchio rilevato." if v.detected else "Marchio non rilevato.") in shown
+    assert ("Watermark detected." if v.detected else "Watermark not detected.") in shown
 
     at.button(key="restore_btn").click()
     at.run()
@@ -238,8 +238,8 @@ def test_attack_that_breaks_python_is_shown(key: int) -> None:
     _marked(at)
     at.text_area(key="marked_edit").input("def f(:\n    return 1\n")
     _apply(at, "T1.4")
-    assert any("attacco non riuscito" in w.value for w in at.warning)
-    assert "Il codice attaccato non è più Python valido." in [e.value for e in at.error]
+    assert any("attack failed" in w.value for w in at.warning)
+    assert "The attacked code is no longer valid Python." in [e.value for e in at.error]
 
 
 def test_remark_hides_both_keys(key: int, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -264,7 +264,7 @@ def test_missing_tool_disables_the_attack(key: int, monkeypatch: pytest.MonkeyPa
     at.selectbox(key="attack_id").set_value("T4.1")
     at.run()
     assert at.button(key="attack_btn").disabled
-    assert f"Attacco disattivato: {da.DEMO_EXTRA_HINT}" in [i.value for i in at.info]
+    assert f"Attack disabled: {da.DEMO_EXTRA_HINT}" in [i.value for i in at.info]
     at.selectbox(key="attack_id").set_value("T1.3")
     at.run()
     assert not at.button(key="attack_btn").disabled

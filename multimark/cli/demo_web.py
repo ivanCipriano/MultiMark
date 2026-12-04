@@ -69,10 +69,10 @@ def load_remark_key() -> ServerKey:
 
 
 STATUS_TEXT = {
-    da.APPLIED: "attacco applicato",
-    da.UNCHANGED: "nessuna modifica (l'attacco non trova punti da cambiare)",
-    da.NOT_APPLICABLE: "attacco non applicabile a questo codice",
-    da.TOOL_ERROR: "attacco non riuscito: il codice resta com'era",
+    da.APPLIED: "attack applied",
+    da.UNCHANGED: "no change (the attack finds nothing to change)",
+    da.NOT_APPLICABLE: "attack not applicable to this code",
+    da.TOOL_ERROR: "attack failed: the code is left unchanged",
 }
 
 
@@ -81,17 +81,17 @@ def _params_text(result: da.AttackResult) -> str:
 
 
 def _attack_box(preset: str) -> None:
-    st.subheader("Attacco")
+    st.subheader("Attack")
     st.caption(da.ATTACK_NOTE)
     missing = {i: da.unavailable(i) for i in da.ATTACKS}
     aid = st.selectbox(
-        "Attacco", list(da.ATTACKS), key="attack_id",
+        "Attack", list(da.ATTACKS), key="attack_id",
         format_func=lambda i: da.ATTACKS[i].label + (f" ({missing[i]})" if missing[i] else ""),
     )  # fmt: skip
     spec = da.ATTACKS[aid]
     hint = missing[aid]
     if hint:
-        st.info(f"Attacco disattivato: {hint}")
+        st.info(f"Attack disabled: {hint}")
     params: dict[str, object] = {}
     for col, p in zip(st.columns(max(len(spec.params), 1)), spec.params):
         wkey = f"atk_{aid}_{p.name}"
@@ -102,14 +102,14 @@ def _attack_box(preset: str) -> None:
         else:
             params[p.name] = col.text_input(p.label, value=str(p.default), key=wkey)
     if aid == da.REMARK_ID:
-        st.caption("Stessa preimpostazione, seconda chiave casuale tenuta solo sul server.")
+        st.caption("Same preset, second random key kept only on the server.")
     else:
-        st.caption(f"Seme fisso degli attacchi: {da.DEMO_SEED} (da wm-bench: {spec.source})")
+        st.caption(f"Fixed attack seed: {da.DEMO_SEED} (from wm-bench: {spec.source})")
     mark = st.session_state.get("mark")
     has_code = bool(str(st.session_state.get("marked_edit") or "").strip())
     c1, c2 = st.columns(2)
-    apply = c1.button("Applica attacco", key="attack_btn", disabled=not has_code or bool(hint))
-    restore = c2.button("Ripristina codice marcato", key="restore_btn",
+    apply = c1.button("Apply attack", key="attack_btn", disabled=not has_code or bool(hint))
+    restore = c2.button("Restore marked code", key="restore_btn",
                         disabled=mark is None or mark.code is None)  # fmt: skip
     if apply:
         before = str(st.session_state.get("marked_edit") or "")
@@ -120,9 +120,9 @@ def _attack_box(preset: str) -> None:
             else:
                 result = da.apply_attack(aid, before, params)
         except demo.DemoError as exc:
-            st.warning(f"Parametro non valido: {exc}.")
+            st.warning(f"Invalid parameter: {exc}.")
         except Exception as exc:  # avviso leggibile, mai una traccia
-            st.warning(f"Attacco non riuscito: {type(exc).__name__}: {exc}")
+            st.warning(f"Attack failed: {type(exc).__name__}: {exc}")
         else:
             st.session_state["attack_last"] = (before, result)
             st.session_state["attacks"] = [*st.session_state.get("attacks", []), result]
@@ -145,24 +145,24 @@ def _attack_box(preset: str) -> None:
             st.info(text)
         tool, version = result.detail.get("tool"), result.detail.get("version")
         if tool and version and version != result.detail.get("pinned"):
-            st.caption(f"{tool} {version} installato; il benchmark usa "
-                       f"{result.detail.get('pinned')}: il risultato può differire.")  # fmt: skip
+            st.caption(f"{tool} {version} installed; the benchmark uses "
+                       f"{result.detail.get('pinned')}: the result may differ.")  # fmt: skip
         if result.parses:
-            st.success("Il codice attaccato è ancora Python valido.")
+            st.success("The attacked code is still valid Python.")
         else:
-            st.error("Il codice attaccato non è più Python valido.")
+            st.error("The attacked code is no longer valid Python.")
         rows = demo.side_by_side(before, result.code)
         left, right = st.columns(2)
-        left.markdown("**Prima dell'attacco**")
+        left.markdown("**Before the attack**")
         left.markdown(demo.diff_html(rows, "left"), unsafe_allow_html=True)
-        right.markdown("**Dopo l'attacco**")
+        right.markdown("**After the attack**")
         right.markdown(demo.diff_html(rows, "right"), unsafe_allow_html=True)
     history = st.session_state.get("attacks") or []
     if history:
-        st.markdown("**Attacchi applicati, in ordine**")
+        st.markdown("**Attacks applied, in order**")
         st.markdown("\n".join(
             f"{i}. {r.attack_id} ({_params_text(r)}): {r.status}"
-            + ("" if r.parses else ", non è più Python valido")
+            + ("" if r.parses else ", no longer valid Python")
             for i, r in enumerate(history, 1)
         ))  # fmt: skip
 
@@ -176,25 +176,25 @@ def _on_upload() -> None:
 
 def _sidebar(res: Resources) -> tuple[str, str, Optional[str]]:
     sb = st.sidebar
-    sb.header("Configurazione")
+    sb.header("Configuration")
     preset = sb.selectbox(
-        "Preimpostazione (congelata in P6)",
+        "Preset (frozen in P6)",
         list(res.presets),
         index=list(res.presets).index("multimark_prudent"),
         key="preset",
     )
     p = res.presets[preset]
-    sb.caption(f"metodo {p.method}, config_hash {p.config_hash}")
-    model = sb.selectbox("Modello per la soglia", list(demo.MODELS), key="model")
-    sb.caption(f"soglia congelata τ = {p.thresholds[model]:.4f}")
-    sb.selectbox("Linguaggio", ["Python"], disabled=True, key="language",
-                 help="Il metodo marca solo codice Python.")  # fmt: skip
-    text = sb.text_input("Messaggio (esadecimale, 24 bit)", value="ABCDEF", key="message_hex")
+    sb.caption(f"method {p.method}, config_hash {p.config_hash}")
+    model = sb.selectbox("Model for the threshold", list(demo.MODELS), key="model")
+    sb.caption(f"frozen threshold τ = {p.thresholds[model]:.4f}")
+    sb.selectbox("Language", ["Python"], disabled=True, key="language",
+                 help="The method marks Python code only.")  # fmt: skip
+    text = sb.text_input("Message (hex, 24 bits)", value="ABCDEF", key="message_hex")
     try:
         message: Optional[str] = demo.parse_hex_message(text)
-        sb.caption(f"bit: {message}")
+        sb.caption(f"bits: {message}")
     except demo.DemoError as exc:
-        sb.warning(f"Messaggio non valido: {exc}.")
+        sb.warning(f"Invalid message: {exc}.")
         message = None
     return preset, model, message
 
@@ -204,28 +204,27 @@ def _show_mark(outcome: demo.MarkOutcome) -> None:
         st.warning(demo.explain(outcome.reason))
         return
     c1, c2, c3 = st.columns(3)
-    c1.metric("Siti trovati", outcome.n_sites)
-    c2.metric("Bit inseriti", f"{outcome.n_sites} / {outcome.codeword_length}")
-    c3.metric("Variabili rinominate", outcome.n_renamed)
+    c1.metric("Sites found", outcome.n_sites)
+    c2.metric("Bits embedded", f"{outcome.n_sites} / {outcome.codeword_length}")
+    c3.metric("Variables renamed", outcome.n_renamed)
     if outcome.status == "PARTIAL":
         st.info(
-            f"Inserimento parziale: {outcome.n_sites} bit della parola di codice su "
-            f"{outcome.codeword_length}. Il marchio si rileva lo stesso; la decodifica del "
-            "messaggio può restare ambigua."
+            f"Partial embedding: {outcome.n_sites} of {outcome.codeword_length} codeword bits. "
+            "The mark is still detectable; decoding the message may stay ambiguous."
         )
     if outcome.by_channel:
         st.caption(
-            "Siti per canale: " + ", ".join(f"{c} {n}" for c, n in outcome.by_channel.items())
+            "Sites per channel: " + ", ".join(f"{c} {n}" for c, n in outcome.by_channel.items())
         )
     rows = demo.side_by_side(st.session_state.get("original", ""), outcome.code)
     left, right = st.columns(2)
-    left.markdown("**Originale**")
+    left.markdown("**Original**")
     left.markdown(demo.diff_html(rows, "left"), unsafe_allow_html=True)
-    right.markdown("**Marcato**")
+    right.markdown("**Marked**")
     right.markdown(demo.diff_html(rows, "right"), unsafe_allow_html=True)
-    stem = Path(st.session_state.get("filename") or "codice.py").stem
+    stem = Path(st.session_state.get("filename") or "code.py").stem
     st.download_button(
-        "Scarica il file marcato",
+        "Download the marked file",
         data=outcome.code.encode("utf-8"),
         file_name=f"{stem}{demo.MARKED_SUFFIX}.py",
         mime="text/x-python",
@@ -238,45 +237,45 @@ def _show_verify(outcome: demo.VerifyOutcome) -> None:
         st.warning(demo.explain(outcome.reason))
         return
     if outcome.detected:
-        st.success("Marchio rilevato.")
+        st.success("Watermark detected.")
     else:
-        st.error("Marchio non rilevato.")
+        st.error("Watermark not detected.")
     if outcome.score is not None and outcome.threshold is not None:
         c1, c2, c3 = st.columns(3)
         margin = outcome.score - outcome.threshold
-        c1.metric("Punteggio", f"{outcome.score:.3f}", delta=f"{margin:+.3f} rispetto alla soglia")
-        c2.metric(f"Soglia congelata ({outcome.model})", f"{outcome.threshold:.3f}")
-        c3.metric("Siti letti", outcome.n_votes)
+        c1.metric("Score", f"{outcome.score:.3f}", delta=f"{margin:+.3f} vs threshold")
+        c2.metric(f"Frozen threshold ({outcome.model})", f"{outcome.threshold:.3f}")
+        c3.metric("Sites read", outcome.n_votes)
     expected = demo.bits_hex(outcome.expected) if outcome.expected else "—"
-    decoded = demo.bits_hex(outcome.decoded) if outcome.decoded else "nessuno"
+    decoded = demo.bits_hex(outcome.decoded) if outcome.decoded else "none"
     st.markdown(
-        f"- Messaggio atteso: `{expected}`\n"
-        f"- Messaggio estratto: `{decoded}` (decodifica {outcome.decode_status}, "
-        f"{outcome.n_erasures} bit cancellati)\n"
-        f"- Bit del messaggio corretti: {outcome.bits_correct} / {demo.MESSAGE_BITS}"
+        f"- Expected message: `{expected}`\n"
+        f"- Extracted message: `{decoded}` (decoding {outcome.decode_status}, "
+        f"{outcome.n_erasures} erased bits)\n"
+        f"- Message bits correct: {outcome.bits_correct} / {demo.MESSAGE_BITS}"
     )
 
 
 def page() -> None:
-    st.set_page_config(page_title="MultiMark, dimostratore", layout="wide")
+    st.set_page_config(page_title="MultiMark demonstrator", layout="wide")
     res = load_resources(os.environ.get(demo.WEB_KEY_FILE_ENV),
                          os.environ.get(demo.WEB_KEY_ENV_ENV, demo.DEFAULT_KEY_ENV))  # fmt: skip
-    st.title("MultiMark: watermark multi-bit post-hoc per codice Python")
+    st.title("MultiMark: post-hoc multi-bit watermarking for Python code")
     if res.key is None:
-        st.warning(f"Chiave non disponibile sul server: {res.key_error}. Avvia la pagina con "
-                   "`multimark-demo web --key-file FILE` o imposta MULTIMARK_KEY.")  # fmt: skip
+        st.warning(f"Key not available on the server: {res.key_error}. Start the page with "
+                   "`multimark-demo web --key-file FILE` or set MULTIMARK_KEY.")  # fmt: skip
         return
     key = res.key.value
     preset, model, message = _sidebar(res)
 
-    st.file_uploader("Carica un file Python", type=["py"], key="upload", on_change=_on_upload)
-    original = st.text_area("Codice originale", height=260, key="original_input")
-    if st.button("Inserisci marchio", key="mark_btn", disabled=message is None, type="primary"):
+    st.file_uploader("Upload a Python file", type=["py"], key="upload", on_change=_on_upload)
+    original = st.text_area("Original code", height=260, key="original_input")
+    if st.button("Embed watermark", key="mark_btn", disabled=message is None, type="primary"):
         try:
             outcome = demo.mark_code(original, message or "", key, preset)
         except Exception as exc:  # avviso leggibile, mai una traccia
             st.session_state.pop("mark", None)
-            st.warning(f"Inserimento non riuscito: {type(exc).__name__}: {exc}")
+            st.warning(f"Embedding failed: {type(exc).__name__}: {exc}")
         else:
             st.session_state["original"] = demo.strip_bom(original)
             st.session_state["mark"] = outcome
@@ -288,18 +287,18 @@ def page() -> None:
 
     _attack_box(preset)
 
-    st.subheader("Verifica")
+    st.subheader("Verify")
     marked = st.text_area(
-        "Codice da verificare (modificabile; dopo un attacco è il codice attaccato)",
+        "Code to verify (editable; after an attack it is the attacked code)",
         height=260,
         key="marked_edit",
     )
-    if st.button("Verifica", key="verify_btn", disabled=message is None):
+    if st.button("Verify", key="verify_btn", disabled=message is None):
         try:
             st.session_state["verify"] = demo.verify_code(marked, key, preset, model, message)
         except Exception as exc:
             st.session_state.pop("verify", None)
-            st.warning(f"Verifica non riuscita: {type(exc).__name__}: {exc}")
+            st.warning(f"Verification failed: {type(exc).__name__}: {exc}")
     if "verify" in st.session_state:
         _show_verify(st.session_state["verify"])
 

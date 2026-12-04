@@ -143,20 +143,23 @@ pip install -e ".[demo]"
 multimark-demo web --key-file "$HOME\.multimark_key"
 ```
 
-Nella barra laterale: preimpostazione, modello della soglia, linguaggio (solo Python) e messaggio
-esadecimale (al più 6 cifre). Al centro: caricamento di un file `.py` o area di testo, «Inserisci
-marchio» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit inseriti,
-scaricamento del file marcato), area di testo modificabile con il codice marcato e «Verifica»
-(rilevato o non rilevato, punteggio contro la soglia congelata, messaggio estratto contro atteso).
-Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
+La pagina e i messaggi dei sottocomandi sono in inglese. Nella barra laterale («Configuration»):
+preimpostazione («Preset (frozen in P6)»), modello della soglia («Model for the threshold»),
+linguaggio (solo Python) e messaggio esadecimale («Message (hex, 24 bits)», al più 6 cifre). Al
+centro: caricamento di un file `.py` («Upload a Python file») o area di testo («Original code»),
+«Embed watermark» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit
+inseriti, «Download the marked file»), area di testo modificabile con il codice marcato e «Verify»
+(«Watermark detected» o «Watermark not detected», punteggio contro la soglia congelata, messaggio
+estratto contro atteso). Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
 
 #### Attacchi
 
-Fra «Inserisci marchio» e «Verifica» c'è il riquadro «Attacco»: si sceglie l'attacco e i suoi
-parametri, «Applica attacco» lo applica al codice del riquadro modificabile e mostra prima e dopo
-affiancati; gli attacchi si applicano uno dopo l'altro (elenco sotto il riquadro), «Ripristina codice
-marcato» torna al codice marcato e dopo un attacco «Verifica» lavora sul codice attaccato. La pagina
-dice anche se il codice attaccato è ancora Python valido.
+Fra «Embed watermark» e «Verify» c'è il riquadro «Attack»: si sceglie l'attacco e i suoi parametri,
+«Apply attack» lo applica al codice del riquadro modificabile e mostra prima e dopo affiancati («Before
+the attack», «After the attack»); gli attacchi si applicano uno dopo l'altro (elenco «Attacks applied,
+in order» sotto il riquadro), «Restore marked code» torna al codice marcato e dopo un attacco «Verify»
+lavora sul codice attaccato. La pagina dice anche se il codice attaccato è ancora Python valido («The
+attacked code is still valid Python» o «… is no longer valid Python»).
 
 Gli attacchi (`multimark/cli/demo_attacks.py`) sono copie della logica di quelli deterministici del
 benchmark (`wm-bench`, `src/bench/attacks/`), riscritte con `ast`, `tokenize` e `libcst` invece di
@@ -180,7 +183,7 @@ il seme fisso 2026, mostrato nella pagina. I risultati della tesi vengono dal be
 
 T1.1, T1.2 e T4.1 usano `black`, `ruff` e `python-minifier` dell'extra `demo`, con le versioni
 fissate nel benchmark; si importano o si lanciano solo in `demo_attacks.py`. Se mancano, nella pagina
-l'attacco è disattivato con la scritta «richiede pip install multimark[demo]»; se la versione
+l'attacco è disattivato con la scritta «requires pip install multimark[demo]»; se la versione
 installata è diversa, la pagina lo dice sotto il risultato. Con `pip install -e ".[dev,demo]"` il
 `ruff` dell'ambiente diventa lo 0.7.4.
 

@@ -1434,7 +1434,7 @@ def _t2_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
 # ============================================================================ T1.1, T1.2, T4.1
 # Strumenti esterni dell'extra ``demo``, con le versioni fissate nel benchmark
 # (``requirements-bench-core.lock`` di wm-bench@8f5588a). Si importano o si lanciano solo qui.
-DEMO_EXTRA_HINT = "richiede pip install multimark[demo]"
+DEMO_EXTRA_HINT = "requires pip install multimark[demo]"
 TOOL_PINS = {"black": "24.10.0", "ruff": "0.7.4", "python-minifier": "2.11.3"}
 _TOOL_MODULE = {"black": "black", "ruff": "ruff", "python-minifier": "python_minifier"}
 _ATTACK_TOOL = {"T1.1": "black", "T1.2": "ruff", "T4.1": "python-minifier"}
@@ -1549,45 +1549,44 @@ _FUNCS: dict[str, _Apply] = {
 REMARK_ID = "T3.1"
 # Nota fissa della pagina (elenco degli esclusi dal punto 1 di P7.d, vedi il docstring del modulo).
 ATTACK_NOTE = (
-    "Attacchi dimostrativi ricopiati dal benchmark; quelli basati su LLM (T2.2, T2.3) non sono "
-    "disponibili qui, e nemmeno T4.2 (solo JavaScript), le regole Ruff di T2.1 o le raccolte di "
-    "dati del benchmark (T1.3 insert, T1.4 natural). I risultati della tesi vengono dal "
-    "benchmark."
+    "Demonstration attacks copied from the benchmark; the LLM-based ones (T2.2, T2.3) are not "
+    "available here, nor are T4.2 (JavaScript only), the Ruff rules of T2.1 or the benchmark's "
+    "data pools (T1.3 insert, T1.4 natural). The thesis results come from the benchmark."
 )
 ATTACKS: dict[str, AttackSpec] = {
-    "T1.1": AttackSpec("T1.1", "T1.1 formattazione (black)", (), "t1/tooling.py"),
-    "T1.2": AttackSpec("T1.2", "T1.2 lint con correzione automatica (ruff --fix)", (),
+    "T1.1": AttackSpec("T1.1", "T1.1 formatting (black)", (), "t1/tooling.py"),
+    "T1.2": AttackSpec("T1.2", "T1.2 lint with automatic fixes (ruff --fix)", (),
                        "t1/tooling.py"),
-    "T1.3": AttackSpec("T1.3", "T1.3 rimozione dei commenti",
-                       (ParamSpec("mode", "modo", "remove", ("remove",)),), "t1/comments.py"),
-    "T1.4": AttackSpec("T1.4", "T1.4 rinomina di variabili locali e parametri",
-                       (ParamSpec("ratio", "frazione rinominata", 0.5, (0.25, 0.5, 0.75, 1.0)),
-                        ParamSpec("name_kind", "nomi nuovi", "random", ("random",))),
+    "T1.3": AttackSpec("T1.3", "T1.3 comment removal",
+                       (ParamSpec("mode", "mode", "remove", ("remove",)),), "t1/comments.py"),
+    "T1.4": AttackSpec("T1.4", "T1.4 renaming of local variables and parameters",
+                       (ParamSpec("ratio", "fraction renamed", 0.5, (0.25, 0.5, 0.75, 1.0)),
+                        ParamSpec("name_kind", "new names", "random", ("random",))),
                        "t1/rename.py"),
-    "T1.5": AttackSpec("T1.5", "T1.5 modifiche localizzate senza effetto",
-                       (ParamSpec("k", "modifiche", 3, (1, 3, 5)),), "t1/local_edits.py"),
-    "T1.6": AttackSpec("T1.6", "T1.6 nomi in snake_case",
-                       (ParamSpec("caps", "costanti di modulo", "convert", ("convert", "keep")),),
+    "T1.5": AttackSpec("T1.5", "T1.5 localized edits without effect",
+                       (ParamSpec("k", "edits", 3, (1, 3, 5)),), "t1/local_edits.py"),
+    "T1.6": AttackSpec("T1.6", "T1.6 names in snake_case",
+                       (ParamSpec("caps", "module constants", "convert", ("convert", "keep")),),
                        "t1/snake_case.py"),
-    "T2.1": AttackSpec("T2.1", "T2.1 refactoring a regole (catalogo AST)",
-                       (ParamSpec("b", "tipi di regola", "all", (1, 2, 3, "all")),),
+    "T2.1": AttackSpec("T2.1", "T2.1 rule-based refactoring (AST catalog)",
+                       (ParamSpec("b", "rule types", "all", (1, 2, 3, "all")),),
                        "t2/refactor.py"),
-    "T2.4": AttackSpec("T2.4", "T2.4 troncamento del corpo",
-                       (ParamSpec("p", "frazione tenuta", 0.5, (0.75, 0.5)),
-                        ParamSpec("target", "funzione (vuoto = la prima)", "")),
+    "T2.4": AttackSpec("T2.4", "T2.4 body truncation",
+                       (ParamSpec("p", "fraction kept", 0.5, (0.75, 0.5)),
+                        ParamSpec("target", "function (empty = the first one)", "")),
                        "t2/truncate.py"),
-    "T2.4k": AttackSpec("T2.4k", "T2.4k tiene k funzioni",
-                        (ParamSpec("k", "funzioni tenute", 1, tuple(range(1, 11))),),
+    "T2.4k": AttackSpec("T2.4k", "T2.4k keeps k functions",
+                        (ParamSpec("k", "functions kept", 1, tuple(range(1, 11))),),
                         "t2/truncate_k.py"),
-    "T2.5": AttackSpec("T2.5", "T2.5 diluizione con funzioni umane",
-                       (ParamSpec("n", "funzioni aggiunte", 2, (1, 2, 3, 4)),
-                        ParamSpec("position", "posizione", "around", POSITIONS)),
+    "T2.5": AttackSpec("T2.5", "T2.5 dilution with human-written functions",
+                       (ParamSpec("n", "functions added", 2, (1, 2, 3, 4)),
+                        ParamSpec("position", "position", "around", POSITIONS)),
                        "t2/dilution.py"),
-    "T4.1": AttackSpec("T4.1", "T4.1 minificazione (python-minifier)",
-                       (ParamSpec("rename", "rinomina le variabili locali", True, (False, True)),),
+    "T4.1": AttackSpec("T4.1", "T4.1 minification (python-minifier)",
+                       (ParamSpec("rename", "rename local variables", True, (False, True)),),
                        "t4/minify.py"),
-    REMARK_ID: AttackSpec(REMARK_ID, "T3.1 ri-marcatura con una seconda chiave",
-                          (ParamSpec("message_hex", "messaggio (esadecimale)", "123456"),),
+    REMARK_ID: AttackSpec(REMARK_ID, "T3.1 re-marking with a second key",
+                          (ParamSpec("message_hex", "message (hex)", "123456"),),
                           "t3/remark.py"),
 }  # fmt: skip
 
