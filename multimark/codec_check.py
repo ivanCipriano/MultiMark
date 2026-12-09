@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from math import comb
 from typing import Optional
 
-from multimark.codec import _seed, codeword_length, parity_matrix
+from multimark.codec import _seed, codeword_length, n_parity, parity_matrix
 
 EXACT_MAX_F = 5
 SAMPLED_F = (6, 7, 8)
@@ -31,11 +31,12 @@ ADOPTION_MARGIN = 0.02
 _SAMPLE_LABEL = b"multimark-codec-matrices-check-v1"
 
 
-def columns(message_bits: int, t: int, matrix: str) -> list[int]:
-    """Colonne di ``H`` come interi di ``4t`` bit (bit ``j`` = parità ``j``)."""
-    rows = parity_matrix(message_bits, t, matrix)
+def columns(message_bits: int, t: int, matrix: str, parity_bits: Optional[int] = None) -> list[int]:
+    """Colonne di ``H`` come interi di ``4t`` (o ``parity_bits``) bit (bit ``j`` = parità
+    ``j``)."""
+    rows = parity_matrix(message_bits, t, matrix, parity_bits)
     cols = [sum(bit << j for j, bit in enumerate(row)) for row in rows]
-    return cols + [1 << j for j in range(4 * t)]
+    return cols + [1 << j for j in range(n_parity(t, parity_bits))]
 
 
 def _basis(cols: list[int], erased: tuple[int, ...]) -> Optional[dict[int, tuple[int, int]]]:
@@ -93,9 +94,15 @@ class Row:
     n: int
 
 
-def analyse(message_bits: int, t: int, matrix: str, samples: int = 10**6) -> list[Row]:
-    cols = columns(message_bits, t, matrix)
-    b = codeword_length(message_bits, t)
+def analyse(
+    message_bits: int,
+    t: int,
+    matrix: str,
+    samples: int = 10**6,
+    parity_bits: Optional[int] = None,
+) -> list[Row]:
+    cols = columns(message_bits, t, matrix, parity_bits)
+    b = codeword_length(message_bits, t, parity_bits)
     rows: list[Row] = []
     for f in range(0, SAMPLED_F[-1] + 1):
         if f <= EXACT_MAX_F:
@@ -130,10 +137,13 @@ def analyse(message_bits: int, t: int, matrix: str, samples: int = 10**6) -> lis
     return rows
 
 
-def minimum_distance(message_bits: int, t: int, matrix: str) -> int:
-    """Peso minimo delle parole di codice non nulle (enumerazione dei messaggi di peso ≤ 4)."""
-    cols = columns(message_bits, t, matrix)
-    best = codeword_length(message_bits, t)
+def minimum_distance(
+    message_bits: int, t: int, matrix: str, parity_bits: Optional[int] = None
+) -> int:
+    """Peso minimo delle parole di codice non nulle (enumerazione dei messaggi di peso ≤ 4:
+    esatto fino a distanza 5)."""
+    cols = columns(message_bits, t, matrix, parity_bits)
+    best = codeword_length(message_bits, t, parity_bits)
     for w in range(1, 5):
         for pos in itertools.combinations(range(message_bits), w):
             syn = 0

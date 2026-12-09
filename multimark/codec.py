@@ -16,6 +16,18 @@
   per le posizioni cancellate si risolve ``H · cw = 0`` (``H = [Pᵀ | I]``) con eliminazione di Gauss
   su GF(2). Soluzione unica → messaggio; nessuna → ``inconsistent``; più di una → ``ambiguous``.
   Nessuna correzione di errori.
+- **[P8] Numero di bit di controllo libero** (``parity_bits``): ogni funzione che riceve ``t``
+  accetta in coda ``parity_bits``; con ``None`` i bit di controllo sono ``4t`` (comportamento
+  di P6, identico byte per byte), altrimenti ``parity_bits`` prevale su ``t``.
+- **[P8] Matrice ``maxdist``** (solo in ``ALL_MATRICES``): la distanza più alta che le tre
+  costruzioni sanno dare per ``m`` righe e ``p`` bit di controllo. Se bastano i vettori di
+  peso dispari ≥ 3 (``m ≤ 2^(p−1) − p``) è la stessa matrice di ``dmin4`` (stessa chiamata,
+  distanza ≥ 4); altrimenti, se bastano i vettori distinti di peso ≥ 2 (``m ≤ 2^p − 1 − p``),
+  ``m`` di essi estratti con ``random.Random(seme_d3).sample`` dalla loro lista ordinata
+  (distanza 3); altrimenti la lista ordinata dei ``2^p − 1`` vettori non nulli mescolata con
+  ``random.Random(seme_d2).shuffle`` e ripetuta ciclicamente fino a ``m`` righe (distanza 2).
+  Semi dai primi 8 byte di ``sha256`` di etichette proprie, così le sequenze di ``random`` e di
+  ``dmin4`` non cambiano.
 """
 
 from __future__ import annotations
@@ -37,15 +49,26 @@ ALPHABET = (
 PAD = 63
 _SEED_LABEL = b"posthoc-compact-code-v1"
 _DMIN4_SEED_LABEL = b"multimark-compact-code-dmin4-v1"
-#: Valori di ``code.matrix`` (§3.11 [v1.2.2]).
+_MAXDIST_D3_SEED_LABEL = b"multimark-compact-code-maxdist-d3-v1"
+_MAXDIST_D2_SEED_LABEL = b"multimark-compact-code-maxdist-d2-v1"
+#: Valori di ``code.matrix`` (§3.11 [v1.2.2]); la demo ``cli/codec_matrices.py`` li scorre.
 MATRICES = ("random", "dmin4")
+#: [P8] Tutte le matrici accettate da ``Config`` e da ``_matrix`` (``maxdist`` è fuori da
+#: ``MATRICES`` perché la demo non cambi).
+ALL_MATRICES = (*MATRICES, "maxdist")
 #: Oltre questa lunghezza la lista ordinata di ``dmin4`` non si enumera (t = 8: ~2^31 vettori).
 _DMIN4_MAX_PARITY = 16
 
 
-def codeword_length(message_bits: int, t: int) -> int:
-    """``B = message_bits + 4t``."""
-    return message_bits + 4 * t
+def n_parity(t: int, parity_bits: Optional[int] = None) -> int:
+    """Numero di bit di controllo: ``4t`` se ``parity_bits`` è ``None``, altrimenti
+    ``parity_bits`` (che prevale su ``t``)."""
+    return 4 * t if parity_bits is None else parity_bits
+
+
+def codeword_length(message_bits: int, t: int, parity_bits: Optional[int] = None) -> int:
+    """``B = message_bits + 4t`` (o ``message_bits + parity_bits``)."""
+    return message_bits + n_parity(t, parity_bits)
 
 
 def text_to_bits(text: str, n_chars: Optional[int] = None) -> list[int]:
@@ -99,12 +122,41 @@ def dmin4_candidates(n_parity: int) -> list[tuple[int, ...]]:
     return out
 
 
+def _sorted_vectors(n_parity: int, min_weight: int) -> list[tuple[int, ...]]:
+    """Lista ordinata (primo bit più significativo) dei vettori di ``n_parity`` bit di peso
+    ``≥ min_weight``."""
+    out = []
+    for value in range(2**n_parity):
+        vec = tuple((value >> (n_parity - 1 - i)) & 1 for i in range(n_parity))
+        if sum(vec) >= min_weight:
+            out.append(vec)
+    return out
+
+
+def _maxdist(message_bits: int, n_parity: int) -> tuple[tuple[int, ...], ...]:
+    """Righe della matrice ``maxdist`` (docstring del modulo, [P8])."""
+    if n_parity == 0:
+        return tuple(() for _ in range(message_bits))
+    if n_parity > _DMIN4_MAX_PARITY:
+        raise NotImplementedError(f"code.matrix=maxdist is not defined for {n_parity} parity bits")
+    if len(dmin4_candidates(n_parity)) >= message_bits:
+        return _matrix(message_bits, n_parity, "dmin4")  # distanza ≥ 4
+    pool = _sorted_vectors(n_parity, 2)
+    if len(pool) >= message_bits:  # distanza 3
+        return tuple(random.Random(_seed(_MAXDIST_D3_SEED_LABEL)).sample(pool, message_bits))
+    nonzero = _sorted_vectors(n_parity, 1)  # distanza 2
+    random.Random(_seed(_MAXDIST_D2_SEED_LABEL)).shuffle(nonzero)
+    return tuple(nonzero[i % len(nonzero)] for i in range(message_bits))
+
+
 @cache
 def _matrix(
     message_bits: int, n_parity: int, matrix: str = "random"
 ) -> tuple[tuple[int, ...], ...]:
-    if matrix not in MATRICES:
-        raise ValueError(f"code.matrix must be one of {MATRICES}: {matrix!r}")
+    if matrix not in ALL_MATRICES:
+        raise ValueError(f"code.matrix must be one of {ALL_MATRICES}: {matrix!r}")
+    if matrix == "maxdist":
+        return _maxdist(message_bits, n_parity)
     if matrix == "dmin4" and n_parity > 0:
         pool = dmin4_candidates(n_parity)
         if len(pool) < message_bits:
@@ -114,14 +166,29 @@ def _matrix(
     return tuple(tuple(rng.getrandbits(1) for _ in range(n_parity)) for _ in range(message_bits))
 
 
-def parity_matrix(message_bits: int, t: int, matrix: str = "random") -> list[list[int]]:
-    """Matrice ``P`` (``message_bits × 4t``) del codice compatto."""
-    return [list(row) for row in _matrix(message_bits, 4 * t, matrix)]
+def check_matrix(message_bits: int, n_parity_bits: int, matrix: str) -> None:
+    """[P8] ``ValueError`` se la matrice ``matrix`` con ``message_bits`` righe e
+    ``n_parity_bits`` bit di controllo non si può costruire (per ``dmin4``:
+    ``2^(p−1) − p < message_bits``)."""
+    try:
+        _matrix(message_bits, n_parity_bits, matrix)
+    except NotImplementedError as exc:
+        raise ValueError(str(exc)) from None
 
 
-def matrix_digest(message_bits: int, t: int, matrix: str = "random") -> str:
+def parity_matrix(
+    message_bits: int, t: int, matrix: str = "random", parity_bits: Optional[int] = None
+) -> list[list[int]]:
+    """Matrice ``P`` (``message_bits × 4t``, o ``× parity_bits``) del codice compatto."""
+    return [list(row) for row in _matrix(message_bits, n_parity(t, parity_bits), matrix)]
+
+
+def matrix_digest(
+    message_bits: int, t: int, matrix: str = "random", parity_bits: Optional[int] = None
+) -> str:
     """SHA-256 della matrice (righe di ``0``/``1`` unite da ``\\n``): valore di controllo."""
-    text = "\n".join("".join(map(str, row)) for row in _matrix(message_bits, 4 * t, matrix))
+    rows = _matrix(message_bits, n_parity(t, parity_bits), matrix)
+    text = "\n".join("".join(map(str, row)) for row in rows)
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
@@ -130,11 +197,14 @@ def _check_bits(bits: Sequence[int], name: str) -> None:
         raise ValueError(f"{name} must contain only 0/1")
 
 
-def encode(message: Sequence[int], t: int, matrix: str = "random") -> list[int]:
+def encode(
+    message: Sequence[int], t: int, matrix: str = "random", parity_bits: Optional[int] = None
+) -> list[int]:
     """Parola di codice ``cw = m ∥ m·P`` di lunghezza ``B``."""
     _check_bits(message, "message")
-    rows = _matrix(len(message), 4 * t, matrix)
-    parity = [0] * (4 * t)
+    p = n_parity(t, parity_bits)
+    rows = _matrix(len(message), p, matrix)
+    parity = [0] * p
     for bit, row in zip(message, rows):
         if bit:
             parity = [p ^ r for p, r in zip(parity, row)]
@@ -142,25 +212,30 @@ def encode(message: Sequence[int], t: int, matrix: str = "random") -> list[int]:
 
 
 def decode_erasures(
-    tally: Sequence[int], message_bits: int, t: int, matrix: str = "random"
+    tally: Sequence[int],
+    message_bits: int,
+    t: int,
+    matrix: str = "random",
+    parity_bits: Optional[int] = None,
 ) -> tuple[Optional[list[int]], str]:
     """Decodifica per cancellazioni.
 
     ``tally``: ``B`` valori ``0``, ``1`` o ``ERASURE``. Restituisce ``(messaggio, "ok")`` se la
     soluzione è unica, ``(None, "inconsistent")`` se i bit noti violano le parità, ``(None,
     "ambiguous")`` se le cancellazioni lasciano più soluzioni."""
-    b = codeword_length(message_bits, t)
+    p = n_parity(t, parity_bits)
+    b = codeword_length(message_bits, t, parity_bits)
     if len(tally) != b:
         raise ValueError(f"tally must have {b} entries")
     if any(v not in (0, 1, ERASURE) for v in tally):
         raise ValueError("tally entries must be 0, 1 or ERASURE")
-    rows = _matrix(message_bits, 4 * t, matrix)
+    rows = _matrix(message_bits, p, matrix)
     unknown = [i for i, v in enumerate(tally) if v == ERASURE]
     col = {pos: k for k, pos in enumerate(unknown)}
     # Equazioni: per ogni parità j, sum_i P[i][j]·cw[i] + cw[message_bits + j] = 0.
     # Come bitmask sulle incognite, con termine noto.
     equations: list[tuple[int, int]] = []
-    for j in range(4 * t):
+    for j in range(p):
         mask, rhs = 0, 0
         positions = [i for i in range(message_bits) if rows[i][j]] + [message_bits + j]
         for pos in positions:

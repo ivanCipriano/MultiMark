@@ -16,7 +16,7 @@ from multimark.channels import (
     SAME_KIND_MODES,
     ReadOptions,
 )
-from multimark.codec import MATRICES
+from multimark.codec import ALL_MATRICES, check_matrix, n_parity
 from multimark.linking import LINKING_MODES
 from multimark.names import (
     BITS_PER_NAME,
@@ -26,6 +26,8 @@ from multimark.names import (
 )
 
 T_VALUES = (0, 2, 4, 8)
+#: [P8] Massimo di ``parity_bits`` (le liste ordinate di ``dmin4``/``maxdist`` si enumerano).
+PARITY_BITS_MAX = 16
 MASK_MODES = ("on", "off")
 PROPOSERS = ("static", "neural")
 VOTING_MODES = ("simple", "weighted", "weighted_erasure")
@@ -33,9 +35,17 @@ VOTING_MODES = ("simple", "weighted", "weighted_erasure")
 
 @dataclass(frozen=True)
 class Config:
-    """Configurazione completa di inserimento e rilevazione."""
+    """Configurazione completa di inserimento e rilevazione.
+
+    [P8] ``parity_bits``: con ``None`` i bit di controllo sono ``4t`` e il comportamento è quello di
+    P6; se indicato **prevale su ``t``** (``t`` resta validato ma non conta più per il codice) e
+    la matrice ``code_matrix`` deve essere costruibile con ``message_bits`` righe e
+    ``parity_bits`` colonne (``dmin4``: ``2^(p−1) − p ≥ message_bits``)."""
 
     t: int = 2
+    # [P8] bit di controllo del codice compatto: ``None`` = ``4t`` (comportamento di P6, nessun
+    # controllo nuovo); un intero fra 0 e 16 prevale su ``t``, che resta validato su T_VALUES
+    parity_bits: Optional[int] = None
     message_bits: int = 24
     linking: str = "function_channel"
     mask: str = "on"
@@ -83,7 +93,7 @@ class Config:
             ("names.suffix_by_type", self.names_suffix_by_type, SUFFIX_BY_TYPE_MODES),
             ("voting", self.voting, VOTING_MODES),
             ("channels", self.channels, CHANNEL_SET_NAMES),
-            ("code.matrix", self.code_matrix, MATRICES),
+            ("code.matrix", self.code_matrix, ALL_MATRICES),
         )
         for name, value, allowed in checks:
             if value not in allowed:
@@ -102,11 +112,21 @@ class Config:
             raise ValueError("message_bits must be positive")
         if self.voting != "simple" and self.channel_weights is None:
             raise ValueError("channel_weights is required with weighted voting")
+        if self.parity_bits is not None:
+            p = self.parity_bits
+            if isinstance(p, bool) or not isinstance(p, int) or not 0 <= p <= PARITY_BITS_MAX:
+                raise ValueError(f"parity_bits must be an integer in [0, {PARITY_BITS_MAX}]: {p!r}")
+            check_matrix(self.message_bits, p, self.code_matrix)
+
+    @property
+    def n_parity(self) -> int:
+        """Bit di controllo: ``4t``, o ``parity_bits`` se indicato (prevale su ``t``)."""
+        return n_parity(self.t, self.parity_bits)
 
     @property
     def codeword_length(self) -> int:
-        """``B = message_bits + 4t``."""
-        return self.message_bits + 4 * self.t
+        """``B = message_bits + 4t`` (o ``message_bits + parity_bits``)."""
+        return self.message_bits + self.n_parity
 
     @property
     def read_options(self) -> ReadOptions:
