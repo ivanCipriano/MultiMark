@@ -158,6 +158,15 @@ programmi con molti siti», con messaggio decodificato uguale all'atteso a coper
 - **Suite completa:** 929 passati e 1 saltato (`test_names_neural.py`, manca
   `MULTIMARK_NEURAL_MODEL`). Prima di P8 erano 901 passati e 1 saltato; i test nuovi sono 28 (3 in
   `test_golden_embed_detect.py`, 25 in `test_parity_bits.py`).
-- **Limite noto, non corretto:** `codec_check.analyse` campiona sempre fino a 8 posizioni vuote,
-  quindi con `B < 9` (la coppia m = 4/p = 2) dà `ValueError`. Prima di P8 non poteva succedere
-  (B ≥ 24); le frazioni del §3 sono calcolate per enumerazione completa.
+- **Limite di `codec_check.analyse`, corretto nel commit `22ab5a4`:**
+  - **Il limite:** campionava sempre fino a 8 posizioni vuote, quindi con `B < 9` (la coppia
+    m = 4/p = 2) dava `ValueError`. Prima di P8 non poteva succedere, perché B era sempre ≥ 24.
+  - **La correzione:** le righe si fermano a `f = min(8, B − 1)`. Ogni caso ha anche una posizione
+    d'errore fra le `B − f` rimaste, quindi `f = B` non è definito.
+  - **Effetto con `B ≥ 9`:** nessuno. Campioni, semi e risultati restano identici:
+    `test_analyse_p6_unchanged` confronta `analyse(24, 2, "dmin4")` con i valori prodotti prima
+    della correzione.
+  - **Effetto con m = 4/p = 2:** `analyse` dà le frazioni del §3 (2 vuote: 11/15; 3 vuote: 0),
+    uguali all'enumerazione completa con `decode_erasures` (`test_analyse_small_codeword`).
+  - `analyse` non è usata da `embed` né da `detect`, ma solo dalla demo `cli/codec_matrices.py`
+    (B = 32) e dai test.
