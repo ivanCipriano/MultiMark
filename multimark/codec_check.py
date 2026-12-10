@@ -11,7 +11,8 @@ in una delle ``B − f`` posizioni rimaste) si calcolano, con le colonne di ``H 
   sbagliato se ``{j} ∪ S`` tocca un bit del messaggio. Se la colonna ``j`` non sta nello spazio,
   l'esito è ``inconsistent``; se le cancellate sono dipendenti, nessun messaggio.
 
-Enumerazione esatta per ``f ≤ 5``, ``samples`` campioni per ``6 ≤ f ≤ 8`` (seme fisso).
+Enumerazione esatta per ``f ≤ 5``, ``samples`` campioni per ``6 ≤ f ≤ 8`` (seme fisso); [P8]
+con ``B < 9`` le righe si fermano a ``f = B − 1``.
 """
 
 from __future__ import annotations
@@ -104,7 +105,9 @@ def analyse(
     cols = columns(message_bits, t, matrix, parity_bits)
     b = codeword_length(message_bits, t, parity_bits)
     rows: list[Row] = []
-    for f in range(0, SAMPLED_F[-1] + 1):
+    # [P8] Al più B − 1 cancellazioni: ogni caso ha anche una posizione d'errore fra le B − f
+    # rimaste (campione di f + 1 posizioni, divisione per B − f). Con B ≥ 9 il limite resta 8.
+    for f in range(0, min(SAMPLED_F[-1], b - 1) + 1):
         if f <= EXACT_MAX_F:
             unique = wrong = 0
             for erased in itertools.combinations(range(b), f):
