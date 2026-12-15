@@ -1,7 +1,7 @@
 # PIPELINE_metodo.md — MultiMark: watermark multi-bit post-hoc per Python nel benchmark wm-bench
 
 > **Destinatario:** Claude Code. **Natura:** specifica vincolante di implementazione. In caso di ambiguità, fermati e chiedi a Ivan; non reinterpretare.
-> **Versione:** 1.3.19, 4 dicembre 2026 (v1.3.19: esito di P7, P7 chiusa, limiti della libreria da riportare nella tesi; v1.3.18: P7 ridotta a cinque punti dopo la chiusura di P6, regole fissate prima dei risultati; v1.3.17: esito di P6, congelamento anticipato al 24 novembre, test completo, correzione di T3.1, P6 chiusa; v1.3.16: decisioni per P6, congelamento al 1° dicembre; v1.3.15: esito dell'ultimo giro su dev, congelamento confermato; v1.3.14: esito di P3, proponente statico, configurazioni da congelare; v1.3.13: P3, proponente neurale con il 1.5B e giro su sviluppo fissato prima dei risultati; v1.3.12: esito del giro 4, B e D confermati; v1.3.11: calendario compresso, tutto entro il 4 gennaio; v1.3.10: due punti di lavoro, prudente e ad alta capacità, fissati prima del giro 4; v1.3.9: giro 4 fissato prima dei risultati, opzioni `natural_forms` e `suffix_by_type`; v1.3.8: bug della rinomina, `mcss` rifatto su sviluppo, conteggio su T1.4; v1.3.7: esito di T1.6 snake_case su sviluppo; v1.3.6: esito dell'impercettibilità su sviluppo, decisioni R e C chiuse, configurazione provvisoria B, C e D come punti ad alta capacità; v1.3.5: esito del giro di capacità, configurazione provvisoria D, impercettibilità anticipata; v1.3.4: media del criterio sulle quattro celle, rinomine per la parità; v1.3.3: esito degli attacchi su sviluppo, criterio di scelta della configurazione fissato prima del giro di capacità; v1.3.2: curva di attribuzione in K §5.11, lunghezza del messaggio nell'ablazione, opzioni `bits_per_name` e `same_kind`; v1.3.1: esito del secondo giro di P2, P2 chiusa, decisione O chiusa, due punti nuovi dell'ablazione, attacchi di sviluppo anticipati; v1.3.0: primo esito di P2, correzioni MD20–MD26, giro di P2 da rifare, soglia teorica come metrica secondaria, due varianti di `multimark` anticipate; v1.2.9: ClassEval tolto da P2 per ADR-013, report di esempi di P2 nel benchmark; v1.2.8: selezione finale di `mcss`, P1 chiusa; v1.2.7: scelta `names.single_letter = extend_except_loop` per `mcss`, selezione rifatta, regola per `multimark`; v1.2.6: esito dell'estrazione e della selezione di `mcss`, variabili di una lettera §4.2 punto 9, opzione `names.single_letter`; v1.2.5: esito del selftest di P1, criterio (a) di P2 per `multimark`, tolta la variante a 12 bit rimasta in P2; v1.2.4: esito inventario P1, decisioni K e O, §7; v1.2.3: suffissi aggiuntivi, §3.6.4; v1.2.2: matrice `dmin4` per `multimark`, §3.8; v1.2.1 del 13 sera: regola di scope per i nomi nuovi, `else_return` forma 0 solo in coda al blocco, MD15–MD17 accettate) (dopo l'inventario di P0: canali nuovi 9–14, variabili di modulo, criteri di P2 rivisti, autovalidazione `mcss` rivista, rilevazione aggregata; le modifiche rispetto alla 1.1 sono marcate «**[v1.2]**»). **Repository:** `multimark` (libreria del metodo, questo file sta nella sua radice) e `wm-bench` (benchmark, commit di partenza `a64f4ea`, ramo `posthoc-multimark`), vedi §0.4.
+> **Versione:** 1.3.20, 15 dicembre 2026 (v1.3.20: esperimento P8 sulla lunghezza del messaggio chiesto dal relatore, libreria modificata dopo il congelamento solo per P8, esito di P8; la vecchia P8 sulle trasformazioni di Zottarelli diventa «ex P8, tagliata»; v1.3.19: esito di P7, P7 chiusa, limiti della libreria da riportare nella tesi; v1.3.18: P7 ridotta a cinque punti dopo la chiusura di P6, regole fissate prima dei risultati; v1.3.17: esito di P6, congelamento anticipato al 24 novembre, test completo, correzione di T3.1, P6 chiusa; v1.3.16: decisioni per P6, congelamento al 1° dicembre; v1.3.15: esito dell'ultimo giro su dev, congelamento confermato; v1.3.14: esito di P3, proponente statico, configurazioni da congelare; v1.3.13: P3, proponente neurale con il 1.5B e giro su sviluppo fissato prima dei risultati; v1.3.12: esito del giro 4, B e D confermati; v1.3.11: calendario compresso, tutto entro il 4 gennaio; v1.3.10: due punti di lavoro, prudente e ad alta capacità, fissati prima del giro 4; v1.3.9: giro 4 fissato prima dei risultati, opzioni `natural_forms` e `suffix_by_type`; v1.3.8: bug della rinomina, `mcss` rifatto su sviluppo, conteggio su T1.4; v1.3.7: esito di T1.6 snake_case su sviluppo; v1.3.6: esito dell'impercettibilità su sviluppo, decisioni R e C chiuse, configurazione provvisoria B, C e D come punti ad alta capacità; v1.3.5: esito del giro di capacità, configurazione provvisoria D, impercettibilità anticipata; v1.3.4: media del criterio sulle quattro celle, rinomine per la parità; v1.3.3: esito degli attacchi su sviluppo, criterio di scelta della configurazione fissato prima del giro di capacità; v1.3.2: curva di attribuzione in K §5.11, lunghezza del messaggio nell'ablazione, opzioni `bits_per_name` e `same_kind`; v1.3.1: esito del secondo giro di P2, P2 chiusa, decisione O chiusa, due punti nuovi dell'ablazione, attacchi di sviluppo anticipati; v1.3.0: primo esito di P2, correzioni MD20–MD26, giro di P2 da rifare, soglia teorica come metrica secondaria, due varianti di `multimark` anticipate; v1.2.9: ClassEval tolto da P2 per ADR-013, report di esempi di P2 nel benchmark; v1.2.8: selezione finale di `mcss`, P1 chiusa; v1.2.7: scelta `names.single_letter = extend_except_loop` per `mcss`, selezione rifatta, regola per `multimark`; v1.2.6: esito dell'estrazione e della selezione di `mcss`, variabili di una lettera §4.2 punto 9, opzione `names.single_letter`; v1.2.5: esito del selftest di P1, criterio (a) di P2 per `multimark`, tolta la variante a 12 bit rimasta in P2; v1.2.4: esito inventario P1, decisioni K e O, §7; v1.2.3: suffissi aggiuntivi, §3.6.4; v1.2.2: matrice `dmin4` per `multimark`, §3.8; v1.2.1 del 13 sera: regola di scope per i nomi nuovi, `else_return` forma 0 solo in coda al blocco, MD15–MD17 accettate) (dopo l'inventario di P0: canali nuovi 9–14, variabili di modulo, criteri di P2 rivisti, autovalidazione `mcss` rivista, rilevazione aggregata; le modifiche rispetto alla 1.1 sono marcate «**[v1.2]**»). **Repository:** `multimark` (libreria del metodo, questo file sta nella sua radice) e `wm-bench` (benchmark, commit di partenza `a64f4ea`, ramo `posthoc-multimark`), vedi §0.4.
 > **Convenzioni:** prosa, docstring e commenti in italiano; identificatori, nomi di file, chiavi di configurazione e log in inglese (CLAUDE.md del benchmark). Le pagine di MCSS sono quelle del PDF arXiv 2607.06009v1.
 
 ---
@@ -26,7 +26,7 @@ Due metodi nuovi nel benchmark, entrambi post-hoc (`CodeEmbedder + Detector`), s
 ### 0.2 Cosa è escluso
 
 - Marcatura del codice umano nel benchmark (al più un esperimento piccolo fuori benchmark, alla fine, P7 punto 6).
-- Integrazione del metodo di Zottarelli come metodo del benchmark (dopo `multimark`, solo se avanza tempo). Il suo repository si legge **solo** come fonte di trasformazioni (P8).
+- Integrazione del metodo di Zottarelli come metodo del benchmark (dopo `multimark`, solo se avanza tempo). Il suo repository si legge **solo** come fonte di trasformazioni (ex P8, tagliata; **[v1.3.20]** il nome P8 è passato all'esperimento sulla lunghezza del messaggio).
 - Tetto per canale (2C), stima dell'affidabilità per sito con gradient boosting, decodificatore neurale, trasformazioni generate da LLM, crittografia asimmetrica, Merkle tree, canali di formattazione.
 - Linguaggi diversi da Python: le celle Java, C++, JavaScript sono `NOT_APPLICABLE` senza invocare il worker (come ACW, D6).
 
@@ -327,7 +327,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - `src/bench/attacks/t2/dilution.py` (`T2.5`), `configs/attack/t2_5_dilution.yaml`, `src/bench/pipeline/stages/function_pools.py` (fase `function_pools`, artefatto `data/function_pools/python.parquet`), `src/bench/data/function_pools.py`.
 - `src/bench/report.py`: tabella `tables/capacity_by_sites_<livello>.{csv,tex}` e figura `figures/capacity_by_sites_<livello>.{pdf,png}` (§5.6).
 - `scripts/report_capacity.py` (stessa figura da riga di comando, per i controlli intermedi).
-- ADR-018 (attacchi nuovi), ADR-020 (report per siti).
+- ADR-018 (attacchi nuovi), ADR-020 (report per siti). **[v1.3.20]** Il numero ADR-020 non è stato usato per il report per siti: nel benchmark ADR-020 è l'esperimento P8 sulla lunghezza del messaggio (`ADR-020-p8-message-length.md`).
 
 **Passi.**
 1. `NeuralProposer`: prompt di infilling/riscrittura per una variabile (§3.6.4), 8 candidati per variabile, deterministico (greedy) a parità di chiave e codice; cache per (codice normalizzato, nome). Test: su 20 funzioni di `tests/fixtures/tiny`, i candidati sono identificatori validi, diversi dal nome originale, non riservati.
@@ -419,14 +419,124 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 1. Attacco «rinomina della funzione d'ingresso» (`T1.7`, §7 punto H).
 2. T2.1 per singolo canale: punti `points` con `forced_types` (estensione di `RefactorAttack.apply_types(forced=…)`).
 3. Prova di aggiunta/rimozione di un sito (script di sviluppo, non attacco).
-4. Canali nuovi dalle trasformazioni irrobustite da Simone (P8), uno alla volta, con i tre controlli di §3.3.2 e la flip rate.
+4. Canali nuovi dalle trasformazioni irrobustite da Simone (ex P8), uno alla volta, con i tre controlli di §3.3.2 e la flip rate.
 5. Voto pesato con cancellazioni come punto dell'ablazione.
 6. Esperimento piccolo sul codice umano fuori benchmark (§0.2): marcatura delle canoniche di L1 dev con `multimark`, rilevazione e Pass@1, solo come script `scripts/human_code_experiment.py` del benchmark.
 7. Integrazione di Zottarelli come metodo.
 
 ---
 
-### P8 — Trasformazioni di Zottarelli: analisi e riuso delle versioni di Simone (0,5 giorni di analisi; integrazione in P7.4)
+### P8 — Lunghezza del messaggio (richiesta del relatore; 10–15 dicembre) **[v1.3.20]**
+
+**[v1.3.20] Esito di P8 (15 dicembre): chiusa.** Fasi, risultati, limiti e conclusione sono qui sotto. Decisioni, correzioni, verifiche ed esito stanno nel benchmark in `docs/decisions/ADR-020-p8-message-length.md` e nella voce P8 di `docs/deviations.md`; i log sono in `docs/milestone_logs/P8_*`; il report è in `p8_message_length/report/` (77 file, rigenerabile con `scripts/report_p8.py`); gli esempi della libreria sono in `docs/reports/P8_esempi.md` di questo repository.
+
+**Motivazione.** Il relatore ha chiesto di misurare `multimark` con messaggi più corti dei 24 bit di P6, cioè m ∈ {4, 8, 12, 16, 20} più m = 24 di P6. La domanda è se con pochi bit i siti strutturali bastano da soli, senza il canale dei nomi (§3.6), che è quello colpito da T1.4 e T4.1.
+
+**Disegno.** t = 2 e il proponente statico restano fissati. Il numero p di bit di controllo è proporzionato a m, e la matrice è fissata per lunghezza. Le posizioni vuote recuperabili sono quelle garantite dalla distanza minima, cioè d − 1.
+
+| m | p | B = m + p | matrice | distanza minima | posizioni vuote recuperabili |
+|---|---|---|---|---|---|
+| 4 | 2 | 6 | `maxdist` | 2 | 1 |
+| 8 | 4 | 12 | `maxdist` | 3 | 2 |
+| 12 | 6 | 18 | `dmin4` | 4 | 3 |
+| 16 | 8 | 24 | `dmin4` | 4 | 3 |
+| 20 | 8 | 28 | `dmin4` | 4 | 3 |
+| 24 | 8 | 32 | `dmin4` | 4 | 3 |
+
+- **Configurazioni:** per ogni m, le due configurazioni congelate di P6 con i nomi (B = prudent, D = high_capacity) e le stesse senza nomi (B senza nomi: `names.variant: V0`; D senza nomi: `V0` + `binding_order`, come in ADR-020). In tutto 22 configurazioni nuove: le quattro per m = 4 … 20 e le due senza nomi a m = 24.
+- **A m = 24 con i nomi valgono i risultati di P6:** B e D hanno gli stessi `config_hash` di P6 (`e52b040770df`, `3fed1f1c1e24`). B senza nomi a m = 24 ha l'hash dell'ablazione V0 di P4 (`ebeb5a0753cd`).
+- **Attacchi:** gli otto punti di P6 su L1 e L2 (T1.4 natural r = 1,0, T1.4 random r = 0,5, T1.5 k = 5, T1.6 convert, T2.1 b = all, T2.4 p = 0,5, T2.5 n = 2 around, T4.1 rename = true); su L3 solo T1.4 natural, T1.6 convert e T2.5 n = 2 around, come in P6.
+
+**Modifica della libreria dopo il congelamento (deviazione dichiarata, solo per P8).** A b2b6c18, il commit congelato di P6, la libreria fissa p = 4t. Per P8 si sono aggiunti, nei commit `1f5e835..3ffc8ff` di questo repository:
+- **`Config.parity_bits`** (commit `6e63779`): numero di bit di controllo libero, da 0 a 16. Con `None` vale p = 4t e il comportamento è identico a b2b6c18. Lo dimostra il golden byte per byte di `tests/test_golden_embed_detect.py`, prodotto prima della modifica (commit `1f5e835`): codice marcato, stati, siti, messaggi, punteggi e decisioni di `mcss` e `multimark` su un corpus fisso.
+- **Matrice `maxdist`** (stesso commit), con tre rami. È uguale a `dmin4` se m ≤ 2^(p−1) − p. Ha distanza 3 se m ≤ 2^p − 1 − p. Altrimenti ha distanza 2, con i vettori non nulli mescolati e ripetuti ciclicamente.
+- **Correzione di `codec_check.analyse` per B < 9** (commit `22ab5a4`): le righe si fermano a f = min(8, B − 1) posizioni vuote. Con B ≥ 9 campioni, semi e risultati restano identici, come verifica un test. `analyse` non è usata da `embed` né da `detect`.
+- **`__version__` invariato** e nessun campo nuovo in `extra`. Delle 15 patch `format-patch b2b6c18..3ffc8ff`, solo la 0012 e la 0014 toccano `multimark/` fuori da `cli/`.
+- **Dove si usa:** solo nella copia separata `build/patched/multimark_p8` del benchmark (b2b6c18 + le 15 patch, controllata con `tree_3ffc8ff.txt`, 86 file). Il submodule resta a b2b6c18 e la copia di P6 `build/patched/multimark` non cambia. Le patch non entrano nel `config_hash`, quindi i metodi di P8 hanno il commit b2b6c18 come P6.
+
+**Implementazione nel benchmark** (in breve; i dettagli sono in ADR-020):
+- **Metodi:** un metodo per lunghezza, `multimark_m4`, `_m8`, `_m12`, `_m16`, `_m20`, `_m24`. Sono sottoclassi di `MultimarkAdapter` con `message_bits` = m, `parity_bits` e matrice fissati. Per p = 8 `parity_bits` si omette, così a m = 16, 20, 24 la libreria percorre il codice di P6.
+- **Semi uguali a P6:** chiave, messaggio ed esche usano l'etichetta `multimark`. Il messaggio a m bit è `v % 2^m`, cioè le ultime m cifre di quello a 24 bit con lo stesso `v`: i confronti fra lunghezze sono appaiati sugli stessi campioni.
+- **Soglie e congelamento:** soglie L1+L2 di sviluppo all'1% di FPR, mai sul test. `scripts/p8_freeze.py` scrive un record separato per metodo, `freeze/multimark_m*.json`; il registro e la guardia di P6 non cambiano.
+- **Celle di test con `hpo.grid=multimark_mX`:** è una deviazione dichiarata, perché sul test non si sceglie nulla e `metrics` rifiuta gli hash non congelati.
+- **Correzioni:** l'11 dicembre (`metrics`) e il 12 dicembre (`attack`, `execute` e `detect`, solo con attacco), prima di lanciare le fasi interessate, i `sweep_cell` espandono le celle di test per configurazione **solo per i metodi di P8**. Per tutti gli altri metodi, P6 compreso, la pianificazione è rimasta identica, confrontata con una foto delle celle prima e dopo.
+
+**Fasi ed esito.**
+- **Fase 0 (10 dicembre), passata alla v3:**
+  - la v1 si è fermata sul golden confrontato byte per byte, per un solo float diverso nell'ultima cifra fra Python 3.13 (PC, dove il golden è stato prodotto) e Python 3.11 (ambiente `posthoc` del cluster), con differenza relativa 1,4e-15;
+  - la v2, con il confronto dei float a tolleranza relativa 1e-12 e tutto il resto identico, è stata interrotta a mano;
+  - la v3, identica alla v2, è passata: copia P8 uguale a `tree_3ffc8ff.txt`, golden uguale (268 float, 1 diverso entro la tolleranza), test della libreria e del benchmark verdi (a parte la demo, con 2 test falliti per `ruff` assente nell'ambiente `posthoc`, e il test noto di eslint), celle pianificate dei metodi esistenti identiche prima e dopo.
+- **Fase 1 (10 dicembre), controllo a 24 bit:** `multimark_m24` B e D con i nomi su tutto L1 test sono identici a `multimark` di P6 per entrambi i modelli (2676 campioni per cella). Coincidono codice marcato (sha256), stato, messaggio atteso, rilevazioni dei positivi e dei 928 negativi umani con tutto `extra`, e decisioni con la soglia di P6. La copia di P8 rifà P6 esattamente.
+- **Fase 2 (10 dicembre), soglie e congelamento:** 88 + 88 celle di sviluppo, 44 soglie L1+L2 (22 configurazioni × 2 modelli) senza segnalazioni, con FPR di sviluppo 0,40–1,00%. Sei record di congelamento con 22 hash; record e copia di P6 invariati.
+- **Fase 3 (12 dicembre), test senza attacco:** L1, L2 e L3, 48 job, 132 righe di P8 più le 12 di P6.
+- **Fase 4 (15 dicembre), test con attacco:** 58 job, 836 righe di P8 più le 76 di P6, tutte presenti.
+- **Fase 5 (15 dicembre), report:** 77 file. TPR, `message_accuracy` e `bit_accuracy` ricalcolate dalle rilevazioni sono uguali a `metrics` in tutte le righe, e ogni campione attaccato è appaiato al suo genitore. In tutte le fasi, copie, record di congelamento e file tracciati sono rimasti invariati.
+
+**Risultati.** I valori sono la media dei due modelli, con IC 95% bootstrap per problema, dal report; i valori per modello sono nelle tabelle del report. Le soglie sono quelle all'1% di FPR.
+- **Siti sufficienti.** È la quota di programmi positivi di test in cui i siti bastano a riempire le B posizioni (N ≥ B), contata sul codice di partenza. La tabella mette i soli siti strutturali (configurazioni senza nomi, famiglia D) contro i siti strutturali più i nomi (B / D con i nomi):
+
+  | Livello | m = 4 (B = 6) | m = 8 (B = 12) | m = 12 (B = 18) | m = 24 (B = 32) |
+  |---|---|---|---|---|
+  | L1 | 0,077 [0,058; 0,097] contro 0,243 / 0,492 | 0,013 contro 0,044 / 0,121 | 0,001 contro 0,005 / 0,030 | 0,000 contro 0,000 / 0,001 |
+  | L2 | 0,235 [0,190; 0,282] contro 0,573 / 0,839 | 0,038 contro 0,252 / 0,550 | 0,011 contro 0,105 / 0,292 | 0,001 contro 0,018 / 0,074 |
+  | L3 | 0,392 [0,309; 0,475] contro 0,729 / 0,962 | 0,119 contro 0,425 / 0,804 | 0,048 contro 0,251 / 0,581 | 0,004 contro 0,074 / 0,196 |
+
+  - Con B senza nomi i valori sono quasi uguali (L1 0,070 a m = 4). Per funzione la quota su L3 è molto più bassa: le classi hanno molti metodi brevi, e senza nomi a m = 4 la quota è 0,037.
+  - N ≥ B è necessario ma non sufficiente: siti diversi possono avere lo stesso indice.
+  - I siti contati con la libreria coincidono con quelli registrati nelle rilevazioni senza nomi in tutte le celle.
+  - Sui positivi di L1 test l'inserimento è FAILED, sempre per assenza di siti, nel 40,2% dei campioni (B senza nomi), 38,8% (D senza nomi), 28,2% (B con i nomi) e 0,3% (D con i nomi), uguale per ogni m.
+- **Test senza attacco.**
+  - **La TPR non dipende da m** a parità di configurazione e livello, salvo le differenze dovute alle soglie. Su L1: B con i nomi 0,314 a ogni m; D con i nomi 0,492 a m = 4, 8, 24, 0,568 a m = 12 e 0,532 a m = 16, 20; senza nomi 0,12–0,16. Su L2: B 0,63, D 0,84–0,87, senza nomi 0,32–0,40. Su L3: B 0,77, D 0,96–0,97, senza nomi 0,50–0,55.
+  - **Senza nomi la TPR è molto più bassa**, soprattutto su L1.
+  - **`message_accuracy`, `bit_accuracy` e la quota OK crescono al calare di m.** D con i nomi, `message_accuracy` a m = 4, 8, 12, 24:
+    - L1: 0,684 [0,647; 0,722], 0,201, 0,056, 0,001;
+    - L2: 0,906 [0,867; 0,940], 0,668, 0,422, 0,043;
+    - L3: 0,941 [0,901; 0,978], 0,782, 0,534, 0,131.
+
+    Senza nomi a m = 4: L1 0,09, L2 0,26–0,27, L3 0,38–0,39.
+  - **ΔPass@1 = 0** ovunque tranne su L3 (vedi i limiti).
+- **Sotto attacco.** ΔTPR = TPR pulita − TPR attaccata sugli stessi programmi; un valore positivo è una perdita.
+  - **Senza nomi, immune a T1.4 e T4.1.** ΔTPR = 0 sotto T1.4 natural e random (al più 0,002) e al più 0,02 sotto T4.1 (≤ 0,03 per modello), perché il messaggio non sta sui nomi. Con i nomi, T1.4 natural costa 0,23–0,24 (B) e 0,43–0,49 (D) su L1, e 0,74–0,79 (D) su L3.
+  - **Confronto sotto T1.4 natural:** la versione senza nomi supera quella con i nomi su L1 (TPR 0,12–0,16 contro 0,05–0,09) e su L3 (0,50–0,55 contro 0,18–0,37), ma non su L2 (0,32–0,39 contro 0,40–0,64).
+  - **Senza nomi, più fragile sotto T2.1 e T2.4.** Con i soli siti strutturali:
+    - T2.1 b = all toglie da metà a due terzi della TPR pulita: restano 0,04–0,06 su L1 e 0,14–0,17 su L2, con ΔTPR 0,09–0,12 e 0,17–0,26;
+    - T2.4 p = 0,5 la porta a 0,05–0,06 su L1 e 0,18–0,21 su L2.
+
+    Con i nomi, sotto gli stessi attacchi, D resta a 0,28–0,43 su L1 e 0,69–0,73 su L2.
+  - **T1.6 convert** non cambia nulla senza nomi e quasi nulla con i nomi (ΔTPR ≤ 0,03). **T2.5** costa poco senza nomi (≤ 0,07) e 0,11–0,29 con i nomi.
+  - **`message_accuracy` molto più alta a m piccolo anche sotto attacco.** Con i nomi, a m = 4, sugli attacchi del livello: 0,08–0,68 su L1, 0,44–0,90 su L2, 0,22–0,93 su L3. A m = 24 è al più 0,001, 0,04 e 0,13 (per modello, ADR-020: fino a 0,75, 0,92 e 0,93 a m = 4).
+  - **ΔPass@1 sotto attacco:** grande solo sotto T2.4 (29–62 punti, come in P6); altrove al più 0,42 punti su L1 e L2 e 0,92 su L3 DeepSeek.
+
+**Limiti e cautele (da riportare nella tesi).**
+- **Livello del caso:** `message_accuracy` vale 2^−m (0,0625 a m = 4) e `bit_accuracy` 0,5. A m piccolo una `message_accuracy` bassa può essere vicina al caso: si legge sempre accanto a 2^−m. Le esche `nreg_k` si riportano solo se 2^m ≥ 16·k (`nreg16` per m ≥ 8, `nreg1024` per m = 16, 20, 24).
+- **`bit_accuracy` conta 0 bit per le rilevazioni e gli inserimenti falliti:** con molti FAILED, soprattutto senza nomi su L1, può stare sotto 0,5.
+- **Estrazioni degli attacchi diverse fra lunghezze.** Sotto T1.4, T1.5, T2.1 e T2.5 il seme dell'attacco dipende dal `sample_id` del marcato, che contiene metodo e `config_hash`: lunghezze e configurazioni diverse ricevono estrazioni diverse sullo stesso programma. Il confronto è appaiato sui programmi, non sull'attacco.
+- **FPR sul codice umano del test sopra l'1%.** Succede in 74 righe pulite su 144 (per modello): 67 su 132 di P8 (31 su L2, 19 su L1, 17 su L3; 41 senza nomi, 26 con i nomi) e 7 su 12 di P6. Il controllo della fase 3 ne contava 65 perché leggeva valori arrotondati a tre decimali (due righe di L3 all'1,01% e all'1,04%). I massimi sono:
+  - 3,1% su L2 (31/1000, Clopper-Pearson [2,1; 4,4], m = 16 D senza nomi, Qwen);
+  - 2,4% su L1 (22/928);
+  - 1,5% su L3 (330/22.267).
+
+  Le soglie sono calibrate all'1% sui negativi di sviluppo L1+L2 insieme e non si ricalibrano sul test; lo stesso accade in P6 (D con i nomi su L2 con Qwen 1,7%). Senza nomi i negativi umani falliscono più spesso per assenza di siti: 34–36% su L1 test, 17–21% su L2, 40% su L3.
+- **Negativi umani di L3:** 22.267 per modello, cioè le 94 classi canoniche di ClassEval più le 22.173 funzioni Python dello split di test di CodeSearchNet. È lo stesso insieme dell'FPR di L3 di P6.
+- **Pass@1 su L3 diverso dalla baseline.**
+  - **DeepSeek:** 134 coppie (cella, problema) in 94 celle:
+    - ClassEval_35 in tutte le 94 celle, con 255 campioni rotti dal limite di 5 s per classe di test (deviazione di P6: 4,3–5,0 s nella baseline, 5,1 s nei marcati);
+    - ClassEval_22 in 39 celle, solo in meglio: 56 campioni che falliscono nella baseline passano (classe già segnalata in P7.b);
+    - ClassEval_24 in una cella, con un campione.
+  - **Qwen:** 4 coppie in 2 celle con attacco, ClassEval_24, ClassEval_11 e ClassEval_9, un campione ciascuna.
+  - ClassEval_24 (DeepSeek e Qwen), ClassEval_11 e ClassEval_9 (Qwen) sono casi isolati, fuori dai casi noti. Il dettaglio è in `checks/pass1_L3_changes.csv`.
+- **Segno di ΔTPR:** nel report ΔTPR = pulita − attaccata (positivo = perdita, come ΔPass@1). La tabella di controllo della fase 4 usava il segno opposto.
+- **Libreria modificata dopo il congelamento**, solo per P8 e solo nella copia separata (vedi sopra). A m = 24 con i nomi i risultati sono quelli di P6, e l'identità è verificata nella fase 1.
+
+**Conclusione per la tesi.** I siti strutturali da soli bastano solo con messaggi molto corti, e anche allora in una minoranza di programmi: a m = 4 nel 7–8% dei programmi di L1, nel 21–24% di L2 e nel 39% di L3; a m = 24 quasi in nessuno. Sono i nomi a portare la maggior parte della capacità. Rinunciare ai nomi rende il metodo immune alla rinomina (T1.4, T4.1), ma più fragile sotto il refactoring (T2.1) e l'inserimento di codice (T2.4), e la TPR pulita scende molto, soprattutto su L1. Accorciare il messaggio non cambia la TPR ma alza molto `message_accuracy`, anche sotto attacco. Alla domanda del relatore la risposta è quindi: con pochi bit si può fare a meno dei nomi solo su programmi abbastanza lunghi (L3, in parte L2), non sul codice corto di L1.
+
+---
+
+### Trasformazioni di Zottarelli (ex P8, tagliata)
+
+**[v1.3.20]** Mai avviata: l'integrazione era il punto 4 di P7, tagliato con la v1.3.18. Il nome P8 è passato all'esperimento sulla lunghezza del messaggio (sezione precedente). Il testo che segue resta com'era.
+
+*(Titolo originale: P8 — Trasformazioni di Zottarelli: analisi e riuso delle versioni di Simone (0,5 giorni di analisi; integrazione in P7.4).)*
 
 Decisione di Ivan (13 novembre): le trasformazioni di Zottarelli **non si riscrivono**. Simone, per la sua tesi, le sta irrobustendo (controlli sui tipi, condizioni di applicabilità): se un canale nuovo serve, si prende la **sua** versione. Il repository di Zottarelli (`TODO(ivan)`: percorso) si legge solo per scegliere quali trasformazioni chiedere.
 
@@ -758,6 +868,8 @@ Perimetro di lancio proposto: **tutti i metodi Python** (`mcgmark`, `acw`, `prom
 
 ### 5.6 Curva per numero di siti — `src/bench/report.py`, ADR-020
 
+**[v1.3.20]** Il numero ADR-020 non è stato usato per questa modifica: nel benchmark ADR-020 è l'esperimento P8 sulla lunghezza del messaggio (`ADR-020-p8-message-length.md`). Il resto della sezione resta com'era.
+
 Nuova funzione `capacity_by_sites(store, cfg, out)`: per ogni cella senza attacco e per ogni cella con attacco dei metodi multi-bit, unisce `detection` con `watermarked` (colonna `n_sites`) e con `execution` del genitore; fasce di `n_sites`: `[1–7], [8–12], [13–19], [20–31], [32–55], [56+]` (i confini 13, 20, 32 sono quelli della tabella di §3.10.3 e della fascia D32 di MCSS); per fascia: `n`, `tpr_at_fpr` (soglia congelata), `message_accuracy` (decodifica), `bit_accuracy`, `pass_at_1`, con Wilson. Tabella `tables/capacity_by_sites_<livello>[_<attacco>].csv/.tex`; figura con una curva per metodo (asse x = fascia, y = TPR e, in un secondo pannello, `message_accuracy`). Per MCGMark `n_sites` = posizioni marcate (già salvate). Anche per `loc_to_generate` del problema (`tables/capacity_by_loc_…`). Script `scripts/report_capacity.py` con gli stessi calcoli per i controlli su dev.
 
 ### 5.7 FPR per l'identificativo peggiore — `scripts/report_worst_id_fpr.py`
@@ -853,6 +965,14 @@ La scelta aggiorna `configs/hpo/multimark.yaml` (un solo punto) e `configs/metho
 - **[v1.3.2]** F5.6 attribuzione rispetto a K (§5.11).
 - F5.2 ROC su L1 test; F5.3 TPR contro intensità per T1.4 e T2.5; F5.4 curva in k (T2.4k) su ClassEval; **[v1.2]** F5.5 rilevazione aggregata: TPR contro numero di campioni k (§5.10), L1 e L2 test, `multimark` e `mcss`.
 
+### 6.7 **[v1.3.20]** Tabelle e figure di P8 (lunghezza del messaggio)
+
+Dal report di P8 (`scripts/report_p8.py` del benchmark, cartella `p8_message_length/report/`):
+- figure a–d: TPR e `message_accuracy` pulite in funzione di m; TPR e `message_accuracy` sotto attacco per livello; siti sufficienti; esito dell'inserimento;
+- tabelle `clean_*` e `attack_*` (CSV e LaTeX, media dei modelli e per modello) e `sites/sufficient_sites`.
+
+Nelle didascalie va sempre il livello del caso (`message_accuracy` 2^−m, `bit_accuracy` 0,5). Va nel capitolo dei risultati, come risposta alla domanda del relatore (sezione P8).
+
 ---
 
 ## 7. Punti di decisione ancora aperti
@@ -893,11 +1013,13 @@ La scrittura parte subito e corre in parallelo agli esperimenti: le parti che no
 | 24 nov | codice di P6 e verifiche su dev; **congelamento il 24 novembre** [v1.3.17; previsto il 1° dicembre] | capitolo sul metodo (§3, MD1–MD30) | configurazioni congelate, tag `p6-freeze` |
 | 25–26 nov | P6: test L1, L2, ClassEval per `mcss`, prudente e alta capacità; tutti gli attacchi (T2.2 e T3.1 compresi); impercettibilità; rilevazione aggregata; correzione e rifacimento di T3.1 **[v1.3.17: fatto]** | capitolo sul benchmark e sul protocollo; tabelle di dev | **tutti i risultati del test pronti il 26 novembre** (previsti il 20 dicembre) |
 | 27 nov–20 dic | nessun esperimento obbligatorio; margine per eventuali rilanci | capitoli dei risultati e dei limiti con i numeri di v1.3.17 | — |
+| 10–15 dic **[v1.3.20]** | P8, lunghezza del messaggio (richiesta del relatore): fasi 0–5 sul cluster | — | **P8 chiusa il 15 dicembre** (`P8_report.txt`) |
 | 21–28 dic | solo rilanci di job falliti | capitolo dei risultati; limiti | bozza completa |
 | 29 dic–4 gen | — | conclusioni, abstract, revisione, figure finali | **tesi e risultati chiusi il 4 gennaio** |
 
 **Tagliato da subito:** P7 per intero; ablazioni dei fattori «codice» e «voto»; flip rate per canale e FPR per identificativo peggiore (sviluppi futuri); dimostratore da riga di comando. **Se si slitta ancora**, in ordine: proponente neurale (già a tempo); ClassEval e L2 test per `mcss` (resta L1 test); rilevazione aggregata su test (resta su dev).
 **[v1.3.19]** P7 ridotta (inclusi flip rate per canale e dimostratore) è stata ripresa con la v1.3.18 e chiusa il 4 dicembre; dal 5 dicembre al 4 gennaio niente esperimenti nuovi, solo scrittura e figure.
+**[v1.3.20]** Unica eccezione alla regola della v1.3.19: P8 (lunghezza del messaggio, chiesta dal relatore), fatta dal 10 al 15 dicembre e chiusa il 15 dicembre, con configurazioni e soglie di P6 invariate e la libreria modificata solo in una copia separata. Dal 16 dicembre al 4 gennaio niente esperimenti nuovi, solo scrittura e figure.
 **Mai tagliare:** `mcss` su L1 test, `multimark` base su L1 e L2 test, curva per numero di siti, T1.6 e T2.5, capacità sotto attacco, le quattro modifiche comuni con test di retrocompatibilità.
 
 ---
