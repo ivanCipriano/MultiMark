@@ -1,8 +1,8 @@
 # PIPELINE_metodo.md — MultiMark: watermark multi-bit post-hoc per Python nel benchmark wm-bench
 
-> **Destinatario:** Claude Code. **Natura:** specifica vincolante di implementazione. In caso di ambiguità, fermati e chiedi a Ivan; non reinterpretare.
+> **Destinatario:** l'assistente di sviluppo. **Natura:** specifica vincolante di implementazione. In caso di ambiguità, fermati e chiedi a Ivan; non reinterpretare.
 > **Versione:** 1.3.19, 4 dicembre 2026 (v1.3.19: esito di P7, P7 chiusa, limiti della libreria da riportare nella tesi; v1.3.18: P7 ridotta a cinque punti dopo la chiusura di P6, regole fissate prima dei risultati; v1.3.17: esito di P6, congelamento anticipato al 24 novembre, test completo, correzione di T3.1, P6 chiusa; v1.3.16: decisioni per P6, congelamento al 1° dicembre; v1.3.15: esito dell'ultimo giro su dev, congelamento confermato; v1.3.14: esito di P3, proponente statico, configurazioni da congelare; v1.3.13: P3, proponente neurale con il 1.5B e giro su sviluppo fissato prima dei risultati; v1.3.12: esito del giro 4, B e D confermati; v1.3.11: calendario compresso, tutto entro il 4 gennaio; v1.3.10: due punti di lavoro, prudente e ad alta capacità, fissati prima del giro 4; v1.3.9: giro 4 fissato prima dei risultati, opzioni `natural_forms` e `suffix_by_type`; v1.3.8: bug della rinomina, `mcss` rifatto su sviluppo, conteggio su T1.4; v1.3.7: esito di T1.6 snake_case su sviluppo; v1.3.6: esito dell'impercettibilità su sviluppo, decisioni R e C chiuse, configurazione provvisoria B, C e D come punti ad alta capacità; v1.3.5: esito del giro di capacità, configurazione provvisoria D, impercettibilità anticipata; v1.3.4: media del criterio sulle quattro celle, rinomine per la parità; v1.3.3: esito degli attacchi su sviluppo, criterio di scelta della configurazione fissato prima del giro di capacità; v1.3.2: curva di attribuzione in K §5.11, lunghezza del messaggio nell'ablazione, opzioni `bits_per_name` e `same_kind`; v1.3.1: esito del secondo giro di P2, P2 chiusa, decisione O chiusa, due punti nuovi dell'ablazione, attacchi di sviluppo anticipati; v1.3.0: primo esito di P2, correzioni MD20–MD26, giro di P2 da rifare, soglia teorica come metrica secondaria, due varianti di `multimark` anticipate; v1.2.9: ClassEval tolto da P2 per ADR-013, report di esempi di P2 nel benchmark; v1.2.8: selezione finale di `mcss`, P1 chiusa; v1.2.7: scelta `names.single_letter = extend_except_loop` per `mcss`, selezione rifatta, regola per `multimark`; v1.2.6: esito dell'estrazione e della selezione di `mcss`, variabili di una lettera §4.2 punto 9, opzione `names.single_letter`; v1.2.5: esito del selftest di P1, criterio (a) di P2 per `multimark`, tolta la variante a 12 bit rimasta in P2; v1.2.4: esito inventario P1, decisioni K e O, §7; v1.2.3: suffissi aggiuntivi, §3.6.4; v1.2.2: matrice `dmin4` per `multimark`, §3.8; v1.2.1 del 13 sera: regola di scope per i nomi nuovi, `else_return` forma 0 solo in coda al blocco, MD15–MD17 accettate) (dopo l'inventario di P0: canali nuovi 9–14, variabili di modulo, criteri di P2 rivisti, autovalidazione `mcss` rivista, rilevazione aggregata; le modifiche rispetto alla 1.1 sono marcate «**[v1.2]**»). **Repository:** `multimark` (libreria del metodo, questo file sta nella sua radice) e `wm-bench` (benchmark, commit di partenza `a64f4ea`, ramo `posthoc-multimark`), vedi §0.4.
-> **Convenzioni:** prosa, docstring e commenti in italiano; identificatori, nomi di file, chiavi di configurazione e log in inglese (CLAUDE.md del benchmark). Le pagine di MCSS sono quelle del PDF arXiv 2607.06009v1.
+> **Convenzioni:** prosa, docstring e commenti in italiano; identificatori, nomi di file, chiavi di configurazione e log in inglese (regole di lavoro del benchmark). Le pagine di MCSS sono quelle del PDF arXiv 2607.06009v1.
 
 ---
 
@@ -43,8 +43,8 @@ Due metodi nuovi nel benchmark, entrambi post-hoc (`CodeEmbedder + Detector`), s
 
 | Repository | Contiene | Chi lo modifica |
 |---|---|---|
-| **`multimark`** (il metodo; radice = questo file) | pacchetto `multimark/` (puro Python ≥ 3.9: `sites.py`, `channels.py`, `names.py`, `names_neural.py`, `linking.py`, `codec.py`, `prf.py`, `embed.py`, `detect.py`, `inventory.py`, `data/name_synonyms.json`, `cli/`), `tests/`, `PROVENANCE.md`, `CLAUDE.md`, `pyproject.toml`, `README.md`. Nessuna dipendenza dal benchmark: il profilo `mcss` è lo stesso pacchetto con gli interruttori di §3.11 | sessioni di Claude Code aperte nel repository `multimark` |
-| **`wm-bench`**, ramo `posthoc-multimark` | il metodo come submodule `third_party/multimark` (come gli altri cinque), `patches/multimark/README.md` (nessuna patch), `environment-posthoc.yml`, `configs/method/{mcss,multimark}.yaml`, `configs/hpo/*`, `src/bench/methods/adapters/{mcss,multimark}.py`, `shims/bench_shims/{mcss,multimark}/`, `docs/audit/{mcss,multimark}.md`, ADR, deviazioni, modifiche comuni (§5), script e attacchi nuovi | sessioni di Claude Code aperte nel benchmark; **mai** modificare `third_party/multimark` da lì (regola del CLAUDE.md del benchmark): le modifiche alla libreria si fanno nel repository `multimark`, poi si aggiorna il puntatore del submodule (commit `[P<n>] submodule: multimark → <commit>`) |
+| **`multimark`** (il metodo; radice = questo file) | pacchetto `multimark/` (puro Python ≥ 3.9: `sites.py`, `channels.py`, `names.py`, `names_neural.py`, `linking.py`, `codec.py`, `prf.py`, `embed.py`, `detect.py`, `inventory.py`, `data/name_synonyms.json`, `cli/`), `tests/`, `PROVENANCE.md`, `pyproject.toml`, `README.md`. Nessuna dipendenza dal benchmark: il profilo `mcss` è lo stesso pacchetto con gli interruttori di §3.11 | sessioni di sviluppo aperte nel repository `multimark` |
+| **`wm-bench`**, ramo `posthoc-multimark` | il metodo come submodule `third_party/multimark` (come gli altri cinque), `patches/multimark/README.md` (nessuna patch), `environment-posthoc.yml`, `configs/method/{mcss,multimark}.yaml`, `configs/hpo/*`, `src/bench/methods/adapters/{mcss,multimark}.py`, `shims/bench_shims/{mcss,multimark}/`, `docs/audit/{mcss,multimark}.md`, ADR, deviazioni, modifiche comuni (§5), script e attacchi nuovi | sessioni di sviluppo aperte nel benchmark; **mai** modificare `third_party/multimark` da lì (regola di lavoro del benchmark): le modifiche alla libreria si fanno nel repository `multimark`, poi si aggiorna il puntatore del submodule (commit `[P<n>] submodule: multimark → <commit>`) |
 
 I worker eseguono `build/patched/multimark/` (copia del submodule fatta da `scripts/apply_patches.sh multimark`, zero patch) con `PYTHONPATH` = `shims/` + `build/patched/multimark`; il commit del submodule entra nel `config_hash` come per gli altri metodi (`MethodAdapter.source_commit`).
 
@@ -52,7 +52,7 @@ I worker eseguono `build/patched/multimark/` (copia del submodule fatta da `scri
 
 ## 1. Regole di lavoro
 
-1. Valgono tutte le regole di `CLAUDE.md` e di `SPEC.md` §0 del benchmark: audit prima dell'adapter (`docs/audit/<metodo>.md`), test per ogni modulo nuovo, `mypy --strict` pulito su `src/bench` e `packages/bench-contracts`, `ruff` pulito, un ADR per ogni decisione architetturale, ogni deviazione dal protocollo in `docs/deviations.md` con ID progressivo (il prossimo libero è **D42**).
+1. Valgono tutte le regole di lavoro e di `SPEC.md` §0 del benchmark: audit prima dell'adapter (`docs/audit/<metodo>.md`), test per ogni modulo nuovo, `mypy --strict` pulito su `src/bench` e `packages/bench-contracts`, `ruff` pulito, un ADR per ogni decisione architetturale, ogni deviazione dal protocollo in `docs/deviations.md` con ID progressivo (il prossimo libero è **D42**).
 2. **Mai** `git push`, **mai** modificare i remote. Commit locali piccoli, un argomento per commit, messaggio `[P<n>] <area>: <descrizione>` dove `<n>` è la fase di §2 (prefisso `P` per distinguerli dalle milestone `M` del benchmark).
 3. Nel benchmark si lavora sul ramo `posthoc-multimark` (creato da Ivan da `main`); nel repository `multimark` sul ramo `main`. Le modifiche alle parti comuni del benchmark (§5) vanno in commit separati e marcati `[P<n>] common: …`, così Ivan può mostrarli a Simone prima di unirli. Ogni fase che tocca entrambi i repository finisce con l'aggiornamento del submodule nel benchmark.
 4. Nessun segreto in file, log o manifest. Nessuna chiave reale: le chiavi del watermark le deriva il benchmark (`MethodAdapter.key`).
@@ -60,7 +60,7 @@ I worker eseguono `build/patched/multimark/` (copia del submodule fatta da `scri
 6. **Nessuna ricalibrazione sul test.** Soglie solo sui negativi umani di sviluppo (I3); nessuna fase con `split=test` prima del congelamento del metodo (ADR-013); `hpo.allow_frozen_override` resta `false`.
 7. Ogni differenza fra la reimplementazione `mcss` e il paper va scritta **nel momento in cui si decide**, non alla fine: nel repository `multimark` in `docs/mcss_deviations.md` (lo tiene aggiornato la sessione che lavora sulla libreria); il benchmark la riprende in `docs/audit/mcss.md` §«Deviazioni dal paper» in P2.
 8. Non si passa alla fase successiva senza aver superato tutti i criteri di accettazione della fase corrente; alla fine di ogni fase si consegna a Ivan un riepilogo (fatto, aperto, decisioni richieste) e il log `docs/milestone_logs/P<n>_*.txt`.
-9. Niente comandi per il cluster eseguiti da Claude Code (`sbatch`, `srun`, percorsi `/mnt/beegfs/...`): si scrivono completi e pronti da copiare per Ivan.
+9. Niente comandi per il cluster eseguiti dall'assistente di sviluppo (`sbatch`, `srun`, percorsi `/mnt/beegfs/...`): si scrivono completi e pronti da copiare per Ivan.
 10. Il codice dei worker (shim e libreria) deve girare con Python ≥ 3.9 e usare solo stdlib più i pacchetti dell'ambiente `posthoc` (§2, fase P0). Il codice in `src/bench` è Python 3.11.
 11. Quando un dato manca, prima si misura e poi si decide (vedi §7). Nessun iperparametro, prompt o valore inventato: dove serve una scelta non coperta da questo documento, `TODO(ivan)` nel codice e nel riepilogo.
 12. **Report di esempi a ogni fase.** Oltre ai test, ogni fase che cambia il comportamento del codice (P0–P5, e P7 per i canali nuovi) produce `docs/reports/P<n>_esempi.md` nel repository `multimark` (per le fasi del benchmark, lo stesso file con suffisso `_bench`), con **due o tre esempi** reali o sintetici, letti da Ivan a mano. Per ogni esempio, nell'ordine: (1) codice di partenza intero; (2) tabella dei siti: funzione (`fid`), canale, rango, forma letta, `phi`, maschera, valore da scrivere; (3) messaggio e parola di codice in bit; (4) codice dopo l'inserimento e diff riga per riga; (5) rilettura: voti per bit, concordanze, punteggio, messaggio decodificato; (6) se la fase riguarda un attacco: codice attaccato, siti sopravvissuti/spostati/persi, voti e punteggio dopo. Gli esempi vanno scelti così: uno corto (funzione di HumanEval), uno con più funzioni (estrazione o diluizione), uno in cui qualcosa non va (sito annullato, nome senza candidato, decodifica fallita). Per P0 il report mostra, su tre file, i siti trovati per canale e, per alcuni nodi vicini, perché **non** sono siti. Il report è un criterio di accettazione della fase come i test.
@@ -69,7 +69,7 @@ I worker eseguono `build/patched/multimark/` (copia del submodule fatta da `scri
 
 ## 2. Fasi
 
-Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compresi; «Ivan» indica ciò che fa Ivan.
+Ordine = priorità rivista. Tempi in giorni di lavoro dell'assistente di sviluppo, test compresi; «Ivan» indica ciò che fa Ivan.
 
 ### P0 — Ramo, ambiente, scheletro della libreria e inventario dei siti (3 giorni)
 
@@ -97,7 +97,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - Il riepilogo riporta, per L1 dev, la frazione di campioni con `n_sites_total ≥ 32` (atteso: bassa) e il canale più frequente. Questi numeri entrano nella tabella 4.1 della tesi (§6.6).
 - Ivan ha creato l'ambiente e `bench doctor` lo vede (`configs/envs/envs.yaml` compilato).
 
-**Ivan:** crea l'ambiente dal file, lancia l'inventario, riporta `P0_inventory.txt`. **Claude Code:** tutto il resto.
+**Ivan:** crea l'ambiente dal file, lancia l'inventario, riporta `P0_inventory.txt`. **Assistente di sviluppo:** tutto il resto.
 
 **[v1.2] Esito di P0 (13 novembre, `P0_inventory.txt`, `P0_candidates.txt`, `P0_mcss_selftest.txt`; libreria `fe44298`).**
 - L1 dev: mediana 1–2 siti per campione, 22–45% con zero siti, 0% con ≥ 13. L2 dev: media 3,6–4,7. ClassEval: media 11,6, 33% con ≥ 13. Pool CodeNet L2 (5.449 file, profilo base): media 3,1 siti, 0,31% con ≥ 32, 3,4% con ≥ 13; `n_vars` medio 0,37 perché le soluzioni CodeNet sono quasi tutte a livello di modulo (`n_functions` mediana 0) e la regola di §3.6.1 contava solo le variabili dentro le funzioni. Canale più frequente: `equality_dir` (nel paper è `operand_order`, p. 5: la nostra condizione «esattamente una costante numerica» è più stretta, deviazione 6 di §4.2).
@@ -135,7 +135,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - Tempo di inserimento + rilevazione su un file da 100 righe < 1 s su CPU (misurato nel log).
 - **[v1.2]** `docs/reports/P1_esempi.md` (regola 12) con almeno un esempio per ciascun canale nuovo.
 
-**Ivan:** rilancia inventario, candidati e selftest dopo il passo 0 e riporta i tre file. **Claude Code:** tutto il resto.
+**Ivan:** rilancia inventario, candidati e selftest dopo il passo 0 e riporta i tre file. **Assistente di sviluppo:** tutto il resto.
 
 ---
 
@@ -172,7 +172,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - ΔPass@1 di `multimark` e `mcss` rispetto alla baseline ≤ 3 pp su L1 dev (vincolo dell'HPO); se maggiore, i siti responsabili si individuano con `scripts/debug_posthoc_failures.py` (benchmark, da scrivere: per ogni campione `PASSED` prima e `FAILED` dopo, il diff e i canali toccati) e il canale si corregge o si esclude, registrandolo nell'audit.
 - `fpr_human` e `fpr_llm` ≤ 0,015 su L1 dev per i punteggi principale e secondari.
 
-**Ivan:** ambiente già pronto; lancia le fasi; riporta il log. **Claude Code:** tutto il resto.
+**Ivan:** ambiente già pronto; lancia le fasi; riporta il log. **Assistente di sviluppo:** tutto il resto.
 
 
 **[v1.3.0] Primo esito di P2 (17 novembre; `P2_dev.txt`, `P2_mcss_paper_attacks_none.txt`, `P2_metrics_compat*.txt`; libreria `488fb5a`).**
@@ -341,7 +341,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - T1.6 e T2.5: canoniche L1 100% verdi; `changed_fraction` di T1.6 sui marcati `mcss` (V1) ≈ frazione di variabili a più parole (è l'attacco che annulla il canale degli stili); su `multimark` T1.6 non cambia il punteggio principale di più dello 0,5% in media (invarianza della V2 allo stile).
 - La figura per numero di siti si genera da artefatti reali di L1 dev per `multimark`, `mcss`, `mcgmark`.
 
-**Ivan:** lanci, percorso del modello. **Claude Code:** tutto il resto.
+**Ivan:** lanci, percorso del modello. **Assistente di sviluppo:** tutto il resto.
 
 ---
 
@@ -354,14 +354,14 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 **Passi.**
 1. Ivan: `watermark`, `execute`, `detect` su **L2 dev** per i due metodi (configurazione di base); `calibrate` e `tune` su L1+L2 (`submit_hpo_l2.sh`-equivalente per i due metodi: scrivere `scripts/submit_posthoc_dev.sh`).
 2. Script delle misure utili e loro test.
-3. Se il codice ufficiale di MCSS è disponibile: Ivan lo copia fuori dal repository; Claude Code scrive `scripts/compare_mcss_official.py` che su 50 file CodeNet dev confronta pool dei siti (ordine e valori letti) e messaggi decodificati fra la nostra `mcss` e il codice ufficiale a parità di input; le differenze vanno in `docs/audit/mcss.md`. Niente patch al codice ufficiale.
+3. Se il codice ufficiale di MCSS è disponibile: Ivan lo copia fuori dal repository; l'assistente di sviluppo scrive `scripts/compare_mcss_official.py` che su 50 file CodeNet dev confronta pool dei siti (ordine e valori letti) e messaggi decodificati fra la nostra `mcss` e il codice ufficiale a parità di input; le differenze vanno in `docs/audit/mcss.md`. Niente patch al codice ufficiale.
 
 **Criteri di accettazione.**
 - Soglie L1+L2 non provvisorie per `mcss` e `multimark`, con `underpowered=False`.
 - `report_worst_id_fpr.py` produce, per `mcss` e `multimark`, l'FPR dei negativi umani dev per ciascuno dei 66 messaggi fissi (§5.7); per `multimark` il massimo non supera il minimo di più di 3 volte l'errore binomiale; per `mcss` si riporta il valore (atteso molto più alto per il messaggio tutto a zero: è un risultato della tesi).
 - `report_flip_rate.py` produce la tabella canale × attacco sui campioni di sviluppo attaccati (gli attacchi su dev si lanciano in P5).
 
-**Ivan:** lanci. **Claude Code:** script e modifiche.
+**Ivan:** lanci. **Assistente di sviluppo:** script e modifiche.
 
 ---
 
@@ -378,7 +378,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 - Ogni punto dell'ablazione ha celle complete (nessuna cella mancante) e le tabelle di §6.6 (T5.x) si producono dai soli artefatti.
 - La scelta è riproducibile: rilanciando lo script si ottiene la stessa configurazione.
 
-**Ivan:** lanci; chiede al prof il limite di AUROC (§7, punto A) **prima** di P5.3. **Claude Code:** griglia, script, tabelle.
+**Ivan:** lanci; chiede al prof il limite di AUROC (§7, punto A) **prima** di P5.3. **Assistente di sviluppo:** griglia, script, tabelle.
 
 ---
 
@@ -394,7 +394,7 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 
 **Criteri di accettazione.** Tutte le celle di test previste da §6.5 complete; `report.py` rigenera tabelle e figure di §6.6 con un comando; nessuna soglia ricalibrata dopo il congelamento (controllo sha256 di `metrics`).
 
-**Ivan:** tutti i lanci. **Claude Code:** passi delle catene, estensione degli script di controllo (`check_test.py`, `check_attacks.py`) ai due metodi, lettura dei log e tabella dei risultati per la tesi.
+**Ivan:** tutti i lanci. **Assistente di sviluppo:** passi delle catene, estensione degli script di controllo (`check_test.py`, `check_attacks.py`) ai due metodi, lettura dei log e tabella dei risultati per la tesi.
 
 ---
 
@@ -431,8 +431,8 @@ Ordine = priorità rivista. Tempi in giorni di lavoro di Claude Code, test compr
 Decisione di Ivan (13 novembre): le trasformazioni di Zottarelli **non si riscrivono**. Simone, per la sua tesi, le sta irrobustendo (controlli sui tipi, condizioni di applicabilità): se un canale nuovo serve, si prende la **sua** versione. Il repository di Zottarelli (`TODO(ivan)`: percorso) si legge solo per scegliere quali trasformazioni chiedere.
 
 1. **Analisi** (nella sessione del repository `multimark`, appena c'è il percorso): per T1–T39 (tesi pp. 50–57 e tabella di §5.3.6, pp. 112–113) elencare file, classe `CSTTransformer`, condizioni, flip rate per attacco. Giudicare candidata una trasformazione se: (a) le due forme sono riconoscibili sull'`ast`; (b) non dipende da spazi, a capo o commenti (T40–T45 escluse); (c) non ordina operandi per nome o hash (T46–T49 escluse); (d) compare con frequenza utile nell'inventario di P0 sul codice corto. Uscita: `docs/zottarelli_candidates.md` con, per ogni candidata, frequenza attesa e che cosa manca (inverso, condizione sui tipi).
-2. **Da Simone** (le sue versioni lavorano sull'`ast`, senza LibCST, e fanno solo l'andata): si prendono il riconoscimento della forma e la condizione di applicabilità (controlli sui tipi), che sono già nel formato del lettore di §3.1. Il **ritorno** e la **scrittura con LibCST** in entrambe le direzioni (§3.3.3) li scrive Claude Code: senza inverso una trasformazione non è un canale. Se Simone scrive il codice con `ast.unparse`, la sua scrittura non si riusa (perde commenti e formattazione).
-3. **Punto di controllo**: all'inizio di P7 Claude Code chiede a Ivan se le trasformazioni di Simone sono pronte; se sì si integrano, se no si prosegue senza (nessun canale di Zottarelli viene riscritto da zero).
+2. **Da Simone** (le sue versioni lavorano sull'`ast`, senza LibCST, e fanno solo l'andata): si prendono il riconoscimento della forma e la condizione di applicabilità (controlli sui tipi), che sono già nel formato del lettore di §3.1. Il **ritorno** e la **scrittura con LibCST** in entrambe le direzioni (§3.3.3) li scrive l'assistente di sviluppo: senza inverso una trasformazione non è un canale. Se Simone scrive il codice con `ast.unparse`, la sua scrittura non si riusa (perde commenti e formattazione).
+3. **Punto di controllo**: all'inizio di P7 l'assistente di sviluppo chiede a Ivan se le trasformazioni di Simone sono pronte; se sì si integrano, se no si prosegue senza (nessun canale di Zottarelli viene riscritto da zero).
 4. **Integrazione** (P7, punto 4), un canale alla volta, con i tre controlli di §3.3.2 e la flip rate: il canale entra solo come punto dell'ablazione, mai nella configurazione di base già congelata.
 5. **Provenienza**: ogni trasformazione presa dal repository di Simone (o, se mancasse, da quello di Zottarelli) va annotata in `PROVENANCE.md` con repository, commit, file d'origine, classe/funzione, data, modifiche fatte; in testa al file copiato il commento `# Origine: <repo>@<commit>:<file>::<classe>; modifiche: …`. Nella tesi la fonte si cita nel capitolo 4.
 6. Candidate attese dalla tesi di Zottarelli (da confermare con l'inventario): T39 `method_call_to_type_call`, T38 `range_len_to_enumerate`, T36 `split_chained_comparison`, T16 `remove_unnecessary_else`, T9 `merge_else_if_into_elif`, T17 `merge_nested_ifs`, T7 `square_identity`, T2 `remove_redundant_slice_index`, T31 `identity_comprehension`.
@@ -561,7 +561,7 @@ Con V1 ogni sito occupa 2 posizioni consecutive di `phi` (come MCSS, Alg. 1 riga
 #### 3.6.4 Candidati (V2, V2b)
 
 - Interfaccia `Proposer.propose(code, function_name, var_name, k=8) -> list[str]`, deterministica.
-- `StaticProposer` (ripiego, nessun modello): candidati = (1) sinonimi dal dizionario fisso `multimark/data/name_synonyms.json` (compilato a mano da Claude Code, ≥ 300 voci comuni del codice: `count`→`counter, total, n_items, …`), (2) composizioni `norm(n) + "_" + suffisso` con suffissi `["value", "val", "item", "list", "count", "idx", "tmp", "res"]` **[v1.2.3]** (se nessuno dei primi 8 candidati ha il bit giusto, si prosegue fino a 32 con i suffissi aggiuntivi `["data", "num", "obj", "out", "buf", "acc", "elem", "key", "ref", "part", "size", "info", "entry", "seq", "base", "step", "last", "orig", "var", "cur", "next", "prev", "total", "new"]`), (3) `norm(n)` con prefissi `["cur_", "new_", "the_"]`; in quest'ordine.
+- `StaticProposer` (ripiego, nessun modello): candidati = (1) sinonimi dal dizionario fisso `multimark/data/name_synonyms.json` (compilato a mano dall'assistente di sviluppo, ≥ 300 voci comuni del codice: `count`→`counter, total, n_items, …`), (2) composizioni `norm(n) + "_" + suffisso` con suffissi `["value", "val", "item", "list", "count", "idx", "tmp", "res"]` **[v1.2.3]** (se nessuno dei primi 8 candidati ha il bit giusto, si prosegue fino a 32 con i suffissi aggiuntivi `["data", "num", "obj", "out", "buf", "acc", "elem", "key", "ref", "part", "size", "info", "entry", "seq", "base", "step", "last", "orig", "var", "cur", "next", "prev", "total", "new"]`), (3) `norm(n)` con prefissi `["cur_", "new_", "the_"]`; in quest'ordine.
 - `NeuralProposer`: prompt chat al modello: sistema «You rename one variable in Python code. Answer with a JSON list of 8 alternative snake_case names, most natural first, no explanations.»; utente: il codice della funzione con la variabile evidenziata (`<<var_name>>`) e la riga «Variable to rename: var_name». Greedy, `max_new_tokens=64`; si prendono solo gli identificatori validi; se la lista ha meno di 3 voci, si completa con `StaticProposer`.
 - Validità di un candidato: identificatore Python, snake_case, `len ≥ 2`, non parola riservata, non builtin (`builtins.__dict__`), **[v1.2.1]** non in conflitto nello **scope** della variabile (per una variabile locale: nomi legati o letti nella funzione, nei suoi scope racchiudenti e i nomi di modulo che la funzione legge; per una variabile di modulo: tutti i nomi del modulo; due funzioni diverse possono quindi ricevere lo stesso nome nuovo), non uguale al nome originale, non termina con `_`. La stessa regola vale per V1 e V1b (MD16).
 - Rinomina: tutte le occorrenze del binding nella funzione (LibCST `ScopeProvider`, come T1.4).
@@ -927,8 +927,8 @@ La scrittura parte subito e corre in parallelo agli esperimenti: le parti che no
    ```bash
    git clone <url di multimark> multimark
    cd multimark
-   # copiare qui PIPELINE_metodo.md e CLAUDE.md (quello del metodo)
-   git add PIPELINE_metodo.md CLAUDE.md
+   # copiare qui PIPELINE_metodo.md
+   git add PIPELINE_metodo.md
    git commit -m "[P0] docs: pipeline e regole del metodo"
    git push -u origin main
    ```
@@ -943,6 +943,6 @@ La scrittura parte subito e corre in parallelo agli esperimenti: le parti che no
    ```
 4. Sul cluster, nel repository del benchmark: `git fetch && git checkout posthoc-multimark && git submodule update --init third_party/multimark`.
 4b. Sul cluster, un clone a parte del metodo per le prove fuori dal benchmark (test della libreria, dimostratore, confronto con il codice ufficiale di MCSS): `git clone <url di multimark> /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark`, poi, una volta creato l'ambiente, `<prefisso>/posthoc/bin/python -m pip install -e . --no-deps` dentro il clone. Lì si fa solo `git pull` ed esecuzione, mai modifiche da committare. `third_party/multimark` e `build/patched/multimark` nel benchmark restano di sola lettura.
-5. Avviare Claude Code **nel repository `multimark`** con l'istruzione: «Leggi `CLAUDE.md` e `PIPELINE_metodo.md`; esegui la fase P0, parte del repository `multimark`». Alla fine della fase: commit locali di Claude Code, poi `git push` tuo.
-6. Avviare Claude Code **nel benchmark** (ramo `posthoc-multimark`) con l'istruzione: «Leggi `CLAUDE.md`, `SPEC.md`, `docs/cluster_info.md` e `third_party/multimark/PIPELINE_metodo.md`; esegui la fase P0, parte del benchmark». Poi `git push` tuo.
-7. Da qui in poi, a ogni fase: prima la sessione nel repository `multimark` (se la fase tocca la libreria), push, poi nel benchmark `git submodule update --remote third_party/multimark` + commit `[P<n>] submodule: multimark → <commit>`, poi la sessione nel benchmark. I lanci sul cluster li fai con i comandi che Claude Code ti scrive nei riepiloghi di fase.
+5. Avviare l'assistente di sviluppo **nel repository `multimark`** con l'istruzione: «Leggi le regole di lavoro e `PIPELINE_metodo.md`; esegui la fase P0, parte del repository `multimark`». Alla fine della fase: commit locali dell'assistente, poi `git push` tuo.
+6. Avviare l'assistente di sviluppo **nel benchmark** (ramo `posthoc-multimark`) con l'istruzione: «Leggi le regole di lavoro, `SPEC.md`, `docs/cluster_info.md` e `third_party/multimark/PIPELINE_metodo.md`; esegui la fase P0, parte del benchmark». Poi `git push` tuo.
+7. Da qui in poi, a ogni fase: prima la sessione nel repository `multimark` (se la fase tocca la libreria), push, poi nel benchmark `git submodule update --remote third_party/multimark` + commit `[P<n>] submodule: multimark → <commit>`, poi la sessione nel benchmark. I lanci sul cluster li fai con i comandi che l'assistente di sviluppo ti scrive nei riepiloghi di fase.

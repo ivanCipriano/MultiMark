@@ -5,8 +5,7 @@ reimplementazione di Multi-Channel Spread-Spectrum (**MCSS**, arXiv 2607.06009v1
 dello stesso pacchetto. È il submodule `third_party/multimark` del benchmark `wm-bench`; adapter,
 shim e configurazioni del benchmark stanno lì, non qui.
 
-La specifica vincolante è [`PIPELINE_metodo.md`](PIPELINE_metodo.md); le regole di lavoro sono in
-[`CLAUDE.md`](CLAUDE.md); le differenze di `mcss` dal paper in
+La specifica vincolante è [`PIPELINE_metodo.md`](PIPELINE_metodo.md); le differenze di `mcss` dal paper in
 [`docs/mcss_deviations.md`](docs/mcss_deviations.md); il codice ripreso da altri repository in
 [`PROVENANCE.md`](PROVENANCE.md).
 

@@ -1,6 +1,6 @@
 # P8 — Numero di bit di controllo libero (`parity_bits`) e matrice `maxdist`
 
-Report di esempi della fase P8 (`PIPELINE_metodo.md` §1 regola 12; CLAUDE.md). Libreria ai commit
+Report di esempi della fase P8 (`PIPELINE_metodo.md` §1 regola 12). Libreria ai commit
 `1f5e835` (valori di riferimento prodotti prima della modifica) e `6e63779` (funzionalità), 9
 dicembre 2026. Tutti i numeri sono prodotti dalla libreria (`multimark.codec`,
 `multimark.codec_check`); quelli delle cinque coppie sono verificati da `tests/test_parity_bits.py`.
