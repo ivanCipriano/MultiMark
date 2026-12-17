@@ -1,7 +1,18 @@
-"""Opzione ``names.suffix_by_type`` (§3.11 [v1.3.9], MD30): i suffissi dei candidati si filtrano con
-il tipo dedotto dal codice; tipo ignoto → solo suffissi neutri; prefisso ``the_`` escluso; se nessun
-candidato filtrato ha i bit giusti si usa l'elenco completo (senza ``the_``), contato in
-``n_names_type_fallback``. La lettura non cambia: il bit si legge dal nome."""
+"""Tests of the option ``names.suffix_by_type`` (§3.11 [v1.3.9], MD30).
+
+The section is that of ``PIPELINE_metodo.md``, the specification of the method, version 1.3.9;
+MD30 is a deviation from the MCSS paper, listed in ``docs/mcss_deviations.md``. The suffixes of
+the candidates are filtered with the type deduced from the code; an unknown type allows only
+neutral suffixes; the prefix ``the_`` is excluded; if no filtered candidate has the right bits,
+the full list (without ``the_``) is used and counted in ``n_names_type_fallback``. The reading
+does not change: the bit is read from the name.
+
+Attributes:
+    ON: The ``multimark`` base with the option on.
+    SETTINGS: Hypothesis settings of the property test (30 examples, no deadline).
+    ALL_SUFFIXES: All the suffixes of the static proposer.
+    CODE_COST: A function with the single variable ``cost``, an integer.
+"""
 
 from __future__ import annotations
 
@@ -39,15 +50,21 @@ ALL_SUFFIXES = frozenset((*SUFFIXES, *EXTRA_SUFFIXES))
 
 
 def _types(code: str) -> dict[str, Optional[str]]:
+    """Returns the type deduced for every name site of a snippet.
+
+    Args:
+        code: Snippet, dedented here; parameters and module variables are name sites.
+
+    Returns:
+        ``name -> deduced type``, ``None`` when the type is unknown.
+    """
     index = AstIndex.from_code(textwrap.dedent(code).lstrip("\n"))
     sites = name_sites(index, include_params=True, module_level=True)
     return {s.name: deduce_type(index, s) for s in sites}
 
 
-# ---------------------------------------------------------------------- tipo dedotto
-
-
 def test_deduce_type() -> None:
+    """Checks the type deduced from literals, calls, operators and loops."""
     code = """
     def f(param, xs):
         int_lit = 3
@@ -88,6 +105,10 @@ def test_deduce_type() -> None:
 
 
 def test_allowed_suffixes() -> None:
+    """Checks the suffixes allowed for a name and a type.
+
+    A name that already contains a type word allows only the neutral suffixes.
+    """
     assert allowed_suffixes("cost", None) == NEUTRAL_SUFFIXES
     assert "list" in allowed_suffixes("cost", "list") and "list" not in allowed_suffixes(
         "cost", "int"
@@ -96,13 +117,13 @@ def test_allowed_suffixes() -> None:
         "cost", "int"
     )
     assert "idx" in allowed_suffixes("pos", "index")
-    # una parola di tipo nel nome: solo neutri
     assert allowed_suffixes("count", "int") == NEUTRAL_SUFFIXES
     assert allowed_suffixes("itemList", "list") == NEUTRAL_SUFFIXES
     assert NEUTRAL_SUFFIXES <= allowed_suffixes("cost", "str")
 
 
 def test_filter_keeps_order_and_drops_the_prefix() -> None:
+    """Checks that the filter keeps the order and drops the prefix ``the_``."""
     cands = ["price", "cost_value", "cost_list", "cost_count", "cur_cost", "the_cost", "cost_idx",
              "new_cost", "cost_tmp"]  # fmt: skip
     assert filter_by_type(cands, "cost", "int") == [
@@ -114,6 +135,7 @@ def test_filter_keeps_order_and_drops_the_prefix() -> None:
 
 
 def test_incoherent_suffixes_never_proposed() -> None:
+    """Checks that the filtered candidates have no suffix incoherent with the type."""
     proposer = StaticProposer()
     code = "def f(a):\n    cost = 0\n    count = 0\n    return cost, count, a\n"
     index = AstIndex.from_code(code)
@@ -125,10 +147,18 @@ def test_incoherent_suffixes_never_proposed() -> None:
     assert "count_idx" not in count and "count_count" not in count and "count_val" in count
 
 
-# ---------------------------------------------------------------------- inserimento
-
-
 def _want(code: str, cfg: Config, key: int, msg: list[int]) -> tuple[str, int]:
+    """Returns the only name site of a code and the value its bits must take.
+
+    Args:
+        code: Code with a single name site.
+        cfg: Configuration.
+        key: Watermark key.
+        msg: Message bits.
+
+    Returns:
+        The name and the value of its codeword bits, most significant first.
+    """
     layout = build_layout(AstIndex.from_code(code), cfg, key)
     (slot,) = layout.names
     cw = encode(msg, cfg.t, cfg.code_matrix)
@@ -139,12 +169,32 @@ def _want(code: str, cfg: Config, key: int, msg: list[int]) -> tuple[str, int]:
 
 
 class _ListProposer:
-    """Sempre lo stesso elenco di candidati."""
+    """Proposer that always gives the same list of candidates.
+
+    Attributes:
+        cands: The candidates.
+    """
 
     def __init__(self, cands: list[str]) -> None:
+        """Initializes the proposer.
+
+        Args:
+            cands: The candidates, in order.
+        """
         self.cands = cands
 
     def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
+        """Returns the first ``k`` candidates.
+
+        Args:
+            code: Code of the program (not used).
+            function_name: Name of the function (not used).
+            var_name: Name of the variable (not used).
+            k: Number of candidates.
+
+        Returns:
+            The first ``k`` candidates of the list.
+        """
         return self.cands[:k]
 
 
@@ -152,8 +202,22 @@ CODE_COST = "def f(a):\n    cost = 0\n    return cost, a\n"
 
 
 def _fallback_case(the_only: bool) -> tuple[int, list[int], list[str], str]:
-    """Chiave e messaggio per cui ``cost`` ha il bit sbagliato; candidati ammessi tutti col bit
-    sbagliato e un candidato con il bit giusto fuori dal filtro (``cost_list``, o ``the_cost``)."""
+    """Finds a case where only a candidate outside the filter has the right bit.
+
+    The key and message are such that ``cost`` has the wrong bit; all the allowed candidates have
+    the wrong bit, and one candidate outside the filter (``cost_list``, or ``the_cost``) has the
+    right one.
+
+    Args:
+        the_only: ``True`` to make ``the_cost`` the good candidate, followed by ``cost_list`` with
+            the wrong bit; ``False`` to make ``cost_list`` the good one.
+
+    Returns:
+        The key, the message, the candidates and the good candidate.
+
+    Raises:
+        AssertionError: If no key among the first 200 gives such a case.
+    """
     for key in range(200):
         msg = [random.Random(key).getrandbits(1) for _ in range(ON.message_bits)]
         name, want = _want(CODE_COST, ON, key, msg)
@@ -172,6 +236,7 @@ def _fallback_case(the_only: bool) -> tuple[int, list[int], list[str], str]:
 
 
 def test_fallback_to_full_list_is_counted() -> None:
+    """Checks that the fallback to the full list is used and counted."""
     key, msg, cands, good = _fallback_case(the_only=False)
     r = embed(CODE_COST, msg, key, ON, proposer=_ListProposer(cands))
     assert "cost_list = 0" in r.code
@@ -181,17 +246,21 @@ def test_fallback_to_full_list_is_counted() -> None:
 
 
 def test_the_prefix_is_not_used_even_in_the_fallback() -> None:
+    """Checks that the prefix ``the_`` is not used even in the fallback.
+
+    With the option off the same list gives ``the_cost``.
+    """
     key, msg, cands, good = _fallback_case(the_only=True)
     r = embed(CODE_COST, msg, key, ON, proposer=_ListProposer(cands))
     assert "the_cost" not in r.code and "cost = 0" in r.code
     assert r.extra["n_names_type_fallback"] == 0 and r.extra["n_names_no_candidate"] == 1
     assert r.extra["n_names_wrong"] == 1
-    # con l'opzione spenta lo stesso elenco dà the_cost
     off = embed(CODE_COST, msg, key, multimark_base(), proposer=_ListProposer(cands))
     assert "the_cost = 0" in off.code and "n_names_type_fallback" not in off.extra
 
 
 def test_no_candidate_counts_wrong_votes_with_two_bits() -> None:
+    """Checks that a name without candidates counts its wrong bits with 2 bits per name."""
     cfg = ON.with_(names_bits_per_name=2)
     checked = 0
     for key in range(40):
@@ -211,6 +280,17 @@ def test_no_candidate_counts_wrong_votes_with_two_bits() -> None:
 
 
 def _renamed_pairs(code: str, marked: str, cfg: Config, key: int) -> list[tuple]:
+    """Returns the names changed by the embedding, with their deduced type.
+
+    Args:
+        code: Original code.
+        marked: Marked code.
+        cfg: Configuration.
+        key: Watermark key.
+
+    Returns:
+        ``(old name, new name, deduced type)`` of every renamed name site.
+    """
     index0 = AstIndex.from_code(code)
     before = {s.uid: s for s in build_layout(index0, cfg, key).names}
     after = {s.uid: s for s in build_layout(AstIndex.from_code(marked), cfg, key).names}
@@ -234,6 +314,17 @@ def _renamed_pairs(code: str, marked: str, cfg: Config, key: int) -> list[tuple]
 def test_marked_suffixes_agree_with_type(
     seed: int, n_statements: int, n_functions: int, key: int, bits_per_name: int
 ) -> None:
+    """Checks that the suffixes of the marked code agree with the types.
+
+    A suffix incoherent with the type can come only from a fallback, and ``the_`` never appears.
+
+    Args:
+        seed: Seed of the synthetic fragment.
+        n_statements: Number of statements per function.
+        n_functions: Number of functions.
+        key: Watermark key; it also seeds the message.
+        bits_per_name: Bits per name.
+    """
     code = generate(seed, n_statements, n_functions)
     cfg = ON.with_(names_bits_per_name=bits_per_name)
     msg = [random.Random(key).getrandbits(1) for _ in range(cfg.message_bits)]
@@ -256,6 +347,11 @@ def test_marked_suffixes_agree_with_type(
 
 @pytest.mark.parametrize("bits_per_name", [1, 2])
 def test_roundtrip_fixed_code(bits_per_name: int) -> None:
+    """Checks embedding and detection with the option on a fixed code.
+
+    Args:
+        bits_per_name: Bits per name.
+    """
     code = textwrap.dedent(
         """
         def solve(values, limit):
@@ -285,6 +381,7 @@ def test_roundtrip_fixed_code(bits_per_name: int) -> None:
 
 
 def test_off_has_no_fallback_field_and_same_output() -> None:
+    """Checks that ``off`` gives the output of before, without the fallback counter."""
     code = generate(7, 25, 2)
     msg = [random.Random(3).getrandbits(1) for _ in range(24)]
     a = embed(code, msg, 3, multimark_base())
@@ -294,6 +391,7 @@ def test_off_has_no_fallback_field_and_same_output() -> None:
 
 
 def test_config_validation() -> None:
+    """Checks the validation of the option and that it is refused in the MCSS profile."""
     with pytest.raises(ValueError):
         Config(names_suffix_by_type="yes")
     with pytest.raises(ValueError):
@@ -303,6 +401,7 @@ def test_config_validation() -> None:
 
 
 def test_selftest_options() -> None:
+    """Checks the options of the selftest profiles and cases."""
     from multimark.cli.selftest import profiles, run_case
 
     cfgs = profiles(2, "off", "const_left_zero", "on")

@@ -1,8 +1,17 @@
-"""Proponente neurale dei nomi (§3.6.4, §P3 punto 1, MD31).
+"""Tests of the neural proposer of names (§3.6.4, §P3 item 1, MD31).
 
-I test non caricano il modello: ``NeuralProposer`` riceve un generatore finto con la stessa
-interfaccia di ``HFGenerator``. Il test con il modello vero gira solo se ``MULTIMARK_NEURAL_MODEL``
-indica il modello (nome Hugging Face o cartella locale) e c'è l'extra ``[neural]``.
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method; MD31 is a
+deviation from the MCSS paper, listed in ``docs/mcss_deviations.md``. The tests do not load the
+model: ``NeuralProposer`` gets a fake generator with the same interface as ``HFGenerator``. The
+test with the real model runs only if ``MULTIMARK_NEURAL_MODEL`` names the model (a Hugging Face
+name or a local directory) and the extra ``[neural]`` is installed.
+
+Attributes:
+    FIXTURE: The 20 small functions of the fixture ``tiny``.
+    TINY: Code of the functions of ``FIXTURE``.
+    WORDS: Words used by ``FakeGenerator`` to build the suffixes of its names.
+    B: The ``multimark`` base with 2 bits per name and the neural proposer.
+    D: ``B`` with single-letter names, ``binding_order`` and parameters as name sites.
 """
 
 from __future__ import annotations
@@ -53,19 +62,51 @@ D = B.with_(
 
 
 def _var(messages: list[dict[str, str]]) -> str:
+    """Returns the variable to rename named at the end of a prompt.
+
+    Args:
+        messages: The messages of the prompt (system, then user).
+
+    Returns:
+        The name after ``Variable to rename:``.
+    """
     return messages[1]["content"].rsplit("Variable to rename: ", 1)[1].strip()
 
 
 class FakeGenerator:
-    """Risposta deterministica dal prompt: 16 nomi ``<var>_<parola>`` più alcuni non validi
-    (riservati, builtin, camelCase, il nome originale, duplicati), come JSON."""
+    """Fake generator with a deterministic answer computed from the prompt.
+
+    The answer, as JSON, has ``n`` names ``<var>_<word>`` plus some invalid ones: reserved words,
+    builtins, camel case, the original name and a duplicate.
+
+    Attributes:
+        n: Number of valid names in each answer.
+        extra: Invalid names put at the start of each answer.
+        calls: Number of prompts answered.
+    """
 
     def __init__(self, n: int = N_CANDIDATES, extra: Sequence[str] = ("class", "len", "fooBar")):
+        """Initializes the generator.
+
+        Args:
+            n: Number of valid names in each answer.
+            extra: Invalid names put at the start of each answer.
+        """
         self.n = n
         self.extra = extra
         self.calls = 0
 
     def __call__(self, batch: Sequence[list[dict[str, str]]]) -> list[str]:
+        """Answers a batch of prompts.
+
+        The words are a permutation of ``WORDS`` seeded by the SHA-256 of the user message.
+
+        Args:
+            batch: The prompts, each a list of messages.
+
+        Returns:
+            One JSON list of names per prompt.
+        """
         out = []
         for messages in batch:
             self.calls += 1
@@ -81,22 +122,57 @@ class FakeGenerator:
 
 
 class ConstGenerator:
-    """Sempre lo stesso testo."""
+    """Fake generator that always answers the same text.
+
+    Attributes:
+        text: The answer.
+        calls: Number of prompts answered.
+    """
 
     def __init__(self, text: str) -> None:
+        """Initializes the generator.
+
+        Args:
+            text: The answer to every prompt.
+        """
         self.text = text
         self.calls = 0
 
     def __call__(self, batch: Sequence[list[dict[str, str]]]) -> list[str]:
+        """Answers every prompt of a batch with the same text.
+
+        Args:
+            batch: The prompts.
+
+        Returns:
+            ``text`` once per prompt.
+        """
         self.calls += len(batch)
         return [self.text for _ in batch]
 
 
 def _msg(seed: int) -> list[int]:
+    """Returns a random 24-bit message.
+
+    Args:
+        seed: Seed of the random generator.
+
+    Returns:
+        24 random bits.
+    """
     return [random.Random(seed).getrandbits(1) for _ in range(24)]
 
 
 def _sites(code: str, cfg: Config) -> list[tuple[str, str]]:
+    """Returns the name sites of a code under a configuration.
+
+    Args:
+        code: Source code.
+        cfg: Configuration.
+
+    Returns:
+        ``(function name, variable name)`` of every name site.
+    """
     from multimark._astindex import AstIndex
     from multimark.layout import build_layout
 
@@ -104,10 +180,8 @@ def _sites(code: str, cfg: Config) -> list[tuple[str, str]]:
     return [(s.name.unit.name, s.name.name) for s in layout.names if s.name is not None]
 
 
-# ----------------------------------------------------------------------------- prompt e lettura
-
-
 def test_prompt_follows_the_spec() -> None:
+    """Checks the prompt: system message, normalized code, highlighted variable."""
     code = (
         "def f(items, rate):\n    # nota\n    total = 0\n    for it in items:\n"
         "        total += it * rate\n    return total\n"
@@ -117,34 +191,44 @@ def test_prompt_follows_the_spec() -> None:
     assert "JSON list of 16 alternative snake_case names" in msgs[0]["content"]
     user = msgs[1]["content"]
     assert user.endswith("\n\nVariable to rename: total")
-    assert user.count("<<total>>") == 3 and "nota" not in user  # codice normalizzato
+    assert user.count("<<total>>") == 3 and "nota" not in user
     assert "items" in user and "<<items>>" not in user
 
 
 def test_highlight_only_the_function_and_parameters() -> None:
+    """Checks that only the variable of the function, and its parameters, are highlighted.
+
+    For a module variable, the functions with a local variable of the same name are not highlighted.
+    """
     code = "x = 1\n\ndef g(x):\n    return x\n\ndef f(x, y):\n    z = x + y\n    return z\n"
     src = highlighted_source(normalize_code(code), "f", "x")
     assert src.startswith("def f(<<x>>, y):") and "def g" not in src and src.count("<<x>>") == 2
     module = highlighted_source(normalize_code(code), "", "x")
-    # variabile di modulo: le funzioni con un loro x locale non si evidenziano
     assert module.count("<<x>>") == 1 and module.startswith("<<x>> = 1") and "def g" in module
 
 
 def test_highlight_with_non_ascii_text() -> None:
+    """Checks the highlighting in code with non-ASCII text."""
     code = "def f(s):\n    t = 'è' + s\n    return t\n"
     assert "t = 'è' + <<s>>" in highlighted_source(normalize_code(code), "f", "s")
 
 
 def test_parse_names() -> None:
+    """Checks the parsing of the answer of the model.
+
+    An answer truncated by ``MAX_NEW_TOKENS`` gives the complete strings between quotes.
+    """
     assert parse_names('Sure: ["a_b", "c", 3, "d_e"]') == ["a_b", "c", "d_e"]
-    # risposta troncata da MAX_NEW_TOKENS: le stringhe complete fra virgolette
     assert parse_names('["total_sum", "acc_value", "run') == ["total_sum", "acc_value"]
     assert parse_names("no list here") == []
 
 
 def test_candidates_are_valid_on_twenty_fixture_functions() -> None:
-    """§P3 punto 1: su 20 funzioni della fixture ``tiny`` i candidati sono identificatori validi,
-    diversi dal nome originale, non riservati (e non builtin)."""
+    """Checks the candidates on the 20 functions of the fixture ``tiny`` (§P3 item 1).
+
+    They are valid identifiers, different from the original name, not reserved and not builtins;
+    there are 53 name sites with the options of ``D``.
+    """
     assert len(TINY) == 20
     proposer = NeuralProposer(generate=FakeGenerator())
     checked = 0
@@ -156,13 +240,16 @@ def test_candidates_are_valid_on_twenty_fixture_functions() -> None:
                 assert c.isidentifier() and c != var and not keyword.iskeyword(c)
                 assert c not in _BUILTINS and c == c.lower()
             checked += 1
-    assert checked == 53  # siti dei nomi con le opzioni di D
-
-
-# ------------------------------------------------------------------------ determinismo e cache
+    assert checked == 53
 
 
 def test_deterministic_and_cached_by_normalized_code() -> None:
+    """Checks that the candidates are deterministic and cached by normalized code.
+
+    There is one batch per code: the three variables (``a``, ``b``, ``total``) together, then
+    everything from the cache. A new proposer (another worker) with the same model gives the same
+    candidates; a variable outside the set of sites is asked for alone.
+    """
     gen = FakeGenerator()
     proposer = NeuralProposer(generate=gen)
     code = "def f(a, b):\n    total = a + b\n    return total\n"
@@ -170,18 +257,16 @@ def test_deterministic_and_cached_by_normalized_code() -> None:
     first = proposer.propose(code, "f", "total", k=16)
     assert proposer.propose(same, "f", "total", k=16) == first
     assert proposer.propose(code, "f", "total", k=4) == first[:4]
-    # un lotto per codice: le tre variabili (a, b, total) insieme, poi tutto dalla cache
     assert gen.calls == 3 and proposer.n_generated == 3
     proposer.propose(code, "f", "a", k=16)
     assert gen.calls == 3
-    # un proponente nuovo (un altro worker) con lo stesso modello dà gli stessi candidati
     assert NeuralProposer(generate=FakeGenerator()).propose(same, "f", "total", k=16) == first
-    # una variabile fuori dall'insieme dei siti si chiede da sola
     proposer.propose(code, "f", "zz", k=16)
     assert gen.calls == 4
 
 
 def test_embed_is_deterministic() -> None:
+    """Checks that the embedding is deterministic and that the second time uses the cache."""
     code = generate(5, 30, 2)
     msg = _msg(1)
     a = embed(code, msg, 11, B, proposer=NeuralProposer(generate=FakeGenerator()))
@@ -190,19 +275,38 @@ def test_embed_is_deterministic() -> None:
     calls = p.n_generated
     c = embed(code, msg, 11, B, proposer=p)
     assert a.code == b.code == c.code and a.extra == b.extra == c.extra
-    assert p.n_generated == calls  # seconda volta tutto dalla cache
+    assert p.n_generated == calls
 
 
 def test_shared_proposer_is_loaded_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that the shared proposer loads the model once, on first use.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``HFGenerator``.
+    """
     import multimark.names_neural as nn
 
     loaded: list[str] = []
 
     class Loader:
+        """Fake ``HFGenerator`` that records the models loaded."""
         def __init__(self, model: str) -> None:
+            """Records the loading of a model.
+
+            Args:
+                model: Name of the model.
+            """
             loaded.append(model)
 
         def __call__(self, batch: Sequence[list[dict[str, str]]]) -> list[str]:
+            """Answers a batch as ``FakeGenerator`` does.
+
+            Args:
+                batch: The prompts.
+
+            Returns:
+                One JSON list of names per prompt.
+            """
             return FakeGenerator()(batch)
 
     monkeypatch.setattr(nn, "HFGenerator", Loader)
@@ -218,15 +322,16 @@ def test_shared_proposer_is_loaded_once(monkeypatch: pytest.MonkeyPatch) -> None
     assert isinstance(default_proposer(multimark_base()), StaticProposer)
 
 
-# ------------------------------------------------------------------------------------- ripiego
-
-
 def test_fallback_to_static_is_counted() -> None:
+    """Checks the fallback to the static candidates when the model gives none.
+
+    Without neural candidates every name to change falls back to the static candidates: the code
+    is the same as with the static proposer, and the fallbacks are counted.
+    """
     code = generate(3, 30, 2)
     msg = _msg(4)
     neural = embed(code, msg, 9, B, proposer=NeuralProposer(generate=ConstGenerator("[]")))
     static = embed(code, msg, 9, B.with_(names_proposer="static"), proposer=StaticProposer())
-    # nessun candidato neurale: ogni nome da cambiare passa ai candidati statici
     assert neural.code == static.code
     assert (
         neural.extra["n_names_neural_fallback"]
@@ -238,8 +343,11 @@ def test_fallback_to_static_is_counted() -> None:
 
 
 def test_fallback_only_for_names_without_a_good_candidate() -> None:
-    """Con un solo candidato neurale per nome, circa 3/4 dei nomi da cambiare (2 bit) ricadono sui
-    candidati statici; gli altri usano il nome del modello."""
+    """Checks that only the names without a good neural candidate fall back.
+
+    With one neural candidate per name, about 3/4 of the names to change (2 bits) fall back to the
+    static candidates; the others use the name of the model.
+    """
     gen = FakeGenerator(n=1, extra=())
     fallback = renamed = 0
     for seed in range(6):
@@ -250,6 +358,7 @@ def test_fallback_only_for_names_without_a_good_candidate() -> None:
 
 
 def test_wrong_votes_only_when_static_also_fails() -> None:
+    """Checks that wrong votes come only from names without any candidate."""
     for seed in range(4):
         r = embed(generate(seed, 25, 2), _msg(seed), seed, B,
                   proposer=NeuralProposer(generate=FakeGenerator()))  # fmt: skip
@@ -258,11 +367,15 @@ def test_wrong_votes_only_when_static_also_fails() -> None:
         assert d.extra["agreement"] == d.extra["n_votes"] - r.extra["n_names_wrong"]
 
 
-# --------------------------------------------- coerenza di inserimento e lettura, check_renaming
-
-
 @pytest.mark.parametrize("cfg", [B, D], ids=["B", "D"])
 def test_embed_read_and_check_renaming(cfg: Config) -> None:
+    """Checks embedding, reading and ``check_renaming`` with the neural proposer.
+
+    The reading does not use the model: the static profile gives the same agreement.
+
+    Args:
+        cfg: Configuration ``B`` or ``D``.
+    """
     codes = TINY + [generate(seed, 30, 2) for seed in range(8)]
     renamed = 0
     for i, code in enumerate(codes):
@@ -278,7 +391,6 @@ def test_embed_read_and_check_renaming(cfg: Config) -> None:
         assert d.extra["agreement"] == d.extra["n_votes"] - r.extra["n_names_wrong"]
         assert r.extra["n_names_neural_fallback"] >= 0
         renamed += r.extra["n_renamed"]
-        # la lettura non usa il modello: stesso esito con il profilo statico
         static_cfg = cfg.with_(names_proposer="static")
         s = detect(r.code, msg, 100 + i, static_cfg, registry_sizes=(1,))
         assert s.extra["agreement"] == d.extra["agreement"]
@@ -286,6 +398,7 @@ def test_embed_read_and_check_renaming(cfg: Config) -> None:
 
 
 def test_neural_names_are_used() -> None:
+    """Checks that names of the model appear in the marked code."""
     code = textwrap.dedent(
         """
         def solve(values, limit):
@@ -307,10 +420,10 @@ def test_neural_names_are_used() -> None:
 
 
 def test_config() -> None:
+    """Checks the field ``names_proposer``; the static proposer stays the default."""
     assert Config(names_proposer="neural").names_proposer == "neural"
     with pytest.raises(ValueError):
         Config(names_proposer="gpt")
-    # il proponente statico resta il default: nessun campo nuovo nella configurazione
     assert multimark_base().names_proposer == "static"
 
 
@@ -318,6 +431,11 @@ def test_config() -> None:
     not os.environ.get("MULTIMARK_NEURAL_MODEL"), reason="MULTIMARK_NEURAL_MODEL not set"
 )
 def test_real_model_on_twenty_fixture_functions() -> None:  # pragma: no cover - GPU/modello
+    """Checks the real model on the 20 functions of the fixture ``tiny``.
+
+    The candidates are valid and the same on a second proposer (greedy decoding). The quality (how
+    many valid names are left) is measured elsewhere, not here.
+    """
     model = os.environ["MULTIMARK_NEURAL_MODEL"]
     proposer = NeuralProposer(model)
     again = NeuralProposer(model, generate=proposer.generator)
@@ -328,38 +446,51 @@ def test_real_model_on_twenty_fixture_functions() -> None:  # pragma: no cover -
             for c in cands:
                 assert c.isidentifier() and c != var and not keyword.iskeyword(c)
                 assert c not in _BUILTINS
-            assert again.propose(code, func, var, k=N_CANDIDATES) == cands  # greedy
+            assert again.propose(code, func, var, k=N_CANDIDATES) == cands
             total += 1
-    # la qualità (quanti nomi validi restano) si misura a parte, non qui
     assert total == 53
 
 
 def test_hf_generator_passes_torch_dtype(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``from_pretrained`` riceve ``torch_dtype`` (transformers 4.46.3 dell'ambiente posthoc di
-    wm-bench: ``dtype`` finisce in ``Qwen2ForCausalLM.__init__`` e dà TypeError)."""
+    """Checks that ``from_pretrained`` receives ``torch_dtype``.
+
+    With transformers 4.46.3, the version of the posthoc environment of wm-bench, ``dtype`` ends up
+    in ``Qwen2ForCausalLM.__init__`` and raises ``TypeError``.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``torch`` and ``transformers``.
+    """
     calls: list[tuple[str, dict[str, object]]] = []
 
     class Model:
+        """Fake model."""
         def to(self, device: str) -> Model:
+            """Returns the model itself."""
             return self
 
         def eval(self) -> Model:
+            """Returns the model itself."""
             return self
 
     class AutoModelForCausalLM:
+        """Fake ``AutoModelForCausalLM`` that records the calls."""
         @staticmethod
         def from_pretrained(name: str, **kwargs: object) -> Model:
+            """Records the call and returns a fake model."""
             calls.append((name, kwargs))
             return Model()
 
     class Tokenizer:
+        """Fake tokenizer without a padding token."""
         pad_token = None
         eos_token = "<eos>"
         padding_side = "right"
 
     class AutoTokenizer:
+        """Fake ``AutoTokenizer``."""
         @staticmethod
         def from_pretrained(name: str, **kwargs: object) -> Tokenizer:
+            """Returns a fake tokenizer."""
             return Tokenizer()
 
     torch = types.ModuleType("torch")

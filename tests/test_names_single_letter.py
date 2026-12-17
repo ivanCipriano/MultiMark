@@ -1,12 +1,20 @@
-"""Variabili di una lettera (``names.single_letter``, §3.11 e §4.2 punto 9 [v1.2.6]).
+"""Single-letter variables (``names.single_letter``, §3.11 and §4.2 item 9 [v1.2.6]).
 
-- ``exclude``: regola (c) di §3.6.1, ``len ≥ 2`` (default di ``multimark``, decisione R di §7);
-- ``extend_except_loop``: nomi di una lettera ammessi, tranne i bersagli di ``for`` e delle
-  comprehension (default di ``mcss``, §4.2 punto 9, esito v1.2.7);
-- ``extend_all``: tutti i nomi di una lettera.
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method, version
+1.2.6. The three modes:
 
-Con V1/V1b (``mcss``) un nome di una lettera esteso prende il suffisso di §4.2 punto 4 (``n = 0``
-→ ``n_count``); con V2/V2b segue la regola di tutti i nomi (§3.6.4).
+- ``exclude``: rule (c) of §3.6.1, ``len >= 2`` (default of ``multimark``, decision R of §7);
+- ``extend_except_loop``: single-letter names allowed, except the targets of ``for`` and of
+  comprehensions (default of ``mcss``, §4.2 item 9, outcome of v1.2.7);
+- ``extend_all``: all single-letter names.
+
+With V1/V1b (``mcss``) an extended single-letter name takes the suffix of §4.2 item 4 (``n = 0``
+gives ``n_count``); with V2/V2b it follows the rule of all names (§3.6.4).
+
+Attributes:
+    CODE: A function with single-letter variables, loop and comprehension targets.
+    MODULE_CODE: Module code with single-letter variables and a loop and a comprehension target.
+    SL_CODE: Two functions with many single-letter variables, used for the round trip.
 """
 
 from __future__ import annotations
@@ -60,13 +68,27 @@ y = [z for z in range(x)]
 
 
 def _names(code: str, mode: str, module_level: bool = False) -> list[str]:
+    """Returns the names of the name sites of a code.
+
+    Args:
+        code: Source code.
+        mode: Value of ``single_letter``.
+        module_level: Whether module variables are name sites.
+
+    Returns:
+        The names, in order.
+    """
     sites = name_sites(AstIndex.from_code(code), module_level=module_level, single_letter=mode)
     return [s.name for s in sites]
 
 
 def test_sites_by_mode() -> None:
+    """Checks the name sites of each mode.
+
+    ``i`` and ``v`` are ``for`` targets; ``q`` is also a comprehension target; ``k`` is only a
+    comprehension target (rule (a)).
+    """
     assert _names(CODE, "exclude") == ["total_count"]
-    # i e v: bersagli di for; q: anche bersaglio di una comprehension; k: solo comprehension (a)
     assert _names(CODE, "extend_except_loop") == ["n", "s", "total_count", "m"]
     assert _names(CODE, "extend_all") == ["n", "s", "total_count", "i", "v", "m", "q"]
     with pytest.raises(ValueError):
@@ -74,17 +96,20 @@ def test_sites_by_mode() -> None:
 
 
 def test_module_level_sites_by_mode() -> None:
+    """Checks the module name sites of each mode."""
     assert _names(MODULE_CODE, "exclude", module_level=True) == []
     assert _names(MODULE_CODE, "extend_except_loop", module_level=True) == ["x", "y"]
     assert _names(MODULE_CODE, "extend_all", module_level=True) == ["x", "j", "y"]
 
 
 def test_underscore_and_self_stay_excluded() -> None:
+    """Checks that ``_`` and ``self`` stay excluded with ``extend_all``."""
     code = "def f(self):\n    _ = 1\n    a = self\n    return a\n"
     assert _names(code, "extend_all") == ["a"]
 
 
 def test_config_defaults_and_validation() -> None:
+    """Checks the defaults of the two profiles and the validation of the mode."""
     assert multimark_base().names_single_letter == "exclude"
     assert mcss_profile().names_single_letter == "extend_except_loop"
     for mode in SINGLE_LETTER_MODES:
@@ -94,12 +119,18 @@ def test_config_defaults_and_validation() -> None:
 
 
 def test_inventory_counts_by_mode() -> None:
+    """Checks the counts of the inventory for each mode."""
     rows = {m: inventory_code(CODE, single_letter=m) for m in SINGLE_LETTER_MODES}
     assert [rows[m]["n_vars"] for m in SINGLE_LETTER_MODES] == [1, 4, 7]
     assert rows["extend_all"]["n_bits_v1"] == rows["extend_all"]["n_sites_structural"] + 14
 
 
 def test_inventory_cli_single_letter(tmp_path: Path) -> None:
+    """Checks the option of the inventory command line.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inp = tmp_path / "in.jsonl"
     inp.write_text(json.dumps({"code": CODE}) + "\n", encoding="utf-8")
     for mode, expected in zip(SINGLE_LETTER_MODES, (1, 4, 7)):
@@ -115,22 +146,29 @@ def test_inventory_cli_single_letter(tmp_path: Path) -> None:
 
 
 def test_v1_extends_with_type_suffix() -> None:
+    """Checks that with V1 a single-letter name gets the suffix of its type.
+
+    ``n`` and ``s`` become two-word names with the suffix of the type of the first binding; the
+    ``for`` targets are not touched.
+    """
     cfg = mcss_profile().with_(names_single_letter="extend_except_loop")
     msg = [random.Random(3).getrandbits(1) for _ in range(24)]
     r = embed(CODE, msg, 77, cfg)
     sites = name_sites(AstIndex.from_code(r.code), include_params=True,
                        single_letter="extend_except_loop")  # fmt: skip
     names = {s.name for s in sites}
-    # n e s diventano nomi di due parole con il suffisso dal tipo del primo binding
     assert any(n.lower().replace("_", "") == "ncount" for n in names)
     assert any(n.lower().replace("_", "") == "sstr" for n in names)
-    assert "i" in r.code and "for v in data" in r.code  # bersagli di for non toccati
+    assert "i" in r.code and "for v in data" in r.code
     assert all(read_style(n) is not None for n in names if n not in ("data",))
 
 
 def test_v2_single_letter_follows_proposer_order() -> None:
-    # Con V2 un nome di una lettera segue la regola di tutti i nomi (§3.6.4): candidati del
-    # proponente nel loro ordine, poi i suffissi aggiuntivi fino a 32; nessun suffisso di tipo.
+    """Checks that with V2 a single-letter name follows the order of the proposer.
+
+    With V2 a single-letter name follows the rule of all names (§3.6.4): the candidates of the
+    proposer in their order, then the extra suffixes up to 32; no type suffix.
+    """
     code = "def f(a):\n    n = 0\n    return n + a\n"
     cfg = multimark_base().with_(names_single_letter="extend_all")
     proposer = StaticProposer()
@@ -182,6 +220,7 @@ def h(values):
 
 
 def _fragments() -> list[str]:
+    """Returns ``SL_CODE`` alone and after six synthetic fragments."""
     out = [SL_CODE]
     for seed in range(6):
         out.append(generate(seed, 18, 2) + "\n\n" + SL_CODE)
@@ -191,6 +230,16 @@ def _fragments() -> list[str]:
 @pytest.mark.parametrize("mode", ["extend_except_loop", "extend_all"])
 @pytest.mark.parametrize("profile", ["multimark", "mcss"])
 def test_roundtrip_single_letter(profile: str, mode: str) -> None:
+    """Checks embedding and detection with single-letter names.
+
+    The sites are the same before and after the embedding; the agreement misses only the wrong
+    names; without wrong names the decoded message is never wrong, and it is right when the
+    codeword is fully covered.
+
+    Args:
+        profile: ``multimark`` or ``mcss``.
+        mode: Value of ``single_letter``.
+    """
     base = multimark_base() if profile == "multimark" else mcss_profile()
     cfg = base.with_(names_single_letter=mode)
     method = "mcss" if profile == "mcss" else "multimark"
@@ -203,7 +252,7 @@ def test_roundtrip_single_letter(profile: str, mode: str) -> None:
             assert r.extra["skipped_sites"] == 0
             n_before = build_layout(AstIndex.from_code(code), cfg, key).n_bits
             layout = build_layout(AstIndex.from_code(r.code), cfg, key)
-            assert layout.n_bits == n_before  # stessi siti prima e dopo
+            assert layout.n_bits == n_before
             d = detect(r.code, msg, key, cfg, registry_sizes=(1,), method=method)
             assert d.extra["agreement"] == d.extra["n_votes"] - r.extra["n_names_wrong"]
             expected = "".join(map(str, msg))
@@ -217,6 +266,7 @@ def test_roundtrip_single_letter(profile: str, mode: str) -> None:
 
 
 def test_more_name_sites_with_extension() -> None:
+    """Checks that each mode has more name sites than the previous one."""
     for base in (multimark_base(), mcss_profile()):
         counts = [
             len(

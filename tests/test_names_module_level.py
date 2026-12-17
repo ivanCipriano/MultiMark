@@ -1,6 +1,8 @@
-"""Variabili di modulo nel canale dei nomi (``names.module_level``, §3.6.1 [v1.2]).
+"""Module variables in the names channel (``names.module_level``, §3.6.1 [v1.2]).
 
-Regole (c)–(g) come nelle funzioni, più (h)–(i)."""
+The section is that of ``PIPELINE_metodo.md``, the specification of the method, version 1.2.
+Rules (c)-(g) apply as in the functions, plus rules (h)-(i).
+"""
 
 from __future__ import annotations
 
@@ -13,6 +15,17 @@ from tests.helpers import src
 
 
 def names(code: str, module_level: bool = True) -> list[tuple[str, str]]:
+    """Returns the unit and the name of the name sites of a snippet.
+
+    The targets of ``list_comp`` loops in form 0 are excluded, as in the embedding.
+
+    Args:
+        code: Snippet, dedented with ``src``.
+        module_level: Whether module variables are name sites.
+
+    Returns:
+        ``(unit name, variable name)`` of every name site, in order (``""`` for the module).
+    """
     index = AstIndex.from_code(src(code))
     targets = loop_form_targets(find_sites(index), index)
     return [
@@ -22,6 +35,7 @@ def names(code: str, module_level: bool = True) -> list[tuple[str, str]]:
 
 
 def test_off_by_default_and_on_request() -> None:
+    """Checks that module variables are name sites only with the option."""
     code = """
     total = 0
     for item in range(3):
@@ -32,6 +46,7 @@ def test_off_by_default_and_on_request() -> None:
 
 
 def test_module_sites_come_after_functions_and_rank_by_first_binding() -> None:
+    """Checks that module sites come after the functions and are ranked by first binding."""
     code = """
     second = 1
     def f():
@@ -48,6 +63,7 @@ def test_module_sites_come_after_functions_and_rank_by_first_binding() -> None:
 
 
 def test_binding_kinds_at_module_level() -> None:
+    """Checks the kinds of binding that make a module name site."""
     code = """
     import os
     size: int = 3
@@ -62,6 +78,7 @@ def test_binding_kinds_at_module_level() -> None:
 
 
 def test_class_bodies_and_functions_are_not_module_scope() -> None:
+    """Checks that class bodies and functions are not module scope."""
     code = """
     class Config:
         timeout = 3
@@ -76,6 +93,7 @@ def test_class_bodies_and_functions_are_not_module_scope() -> None:
 
 
 def test_rule_h_global_all_def_class_import() -> None:
+    """Checks rule (h): names declared ``global``, in ``__all__``, of a def, class or import."""
     code = """
     import json
     from os import path as joined
@@ -97,6 +115,7 @@ def test_rule_h_global_all_def_class_import() -> None:
 
 
 def test_rule_h_dunder_all_augmented() -> None:
+    """Checks rule (h) with an ``__all__`` extended by ``+=``."""
     code = """
     __all__ = ("alpha",)
     __all__ += ["beta"]
@@ -108,6 +127,7 @@ def test_rule_h_dunder_all_augmented() -> None:
 
 
 def test_rules_c_to_g_still_apply() -> None:
+    """Checks that rules (c)-(g) still apply at module level."""
     code = """
     x = 1
     _hidden = 2
@@ -122,23 +142,29 @@ def test_rules_c_to_g_still_apply() -> None:
 
 
 def test_rule_i_dynamic_scope_at_module_level() -> None:
+    """Checks rule (i): a module with a dynamic-scope call has no module name sites."""
     for call in ("locals()", "vars()", "eval('1')", "exec('1')", "globals()"):
         code = f"value = 1\n{call}\n"
         assert names(code) == []
 
 
 def test_rule_i_dynamic_scope_inside_function_does_not_block_module() -> None:
+    """Checks that ``globals()`` inside a function does not block the module.
+
+    ``globals()`` inside ``f`` is not a use at module level, and rule (f) of ``f`` does not cover
+    ``globals``.
+    """
     code = """
     value = 1
     def f():
         local = 2
         return globals(), local
     """
-    # globals() dentro f non è uso «a livello di modulo»; f non ha (f) per globals
     assert names(code) == [("f", "local"), ("", "value")]
 
 
 def test_list_comp_loop_target_excluded_at_module_level() -> None:
+    """Checks that the target of a ``list_comp`` loop is excluded at module level too."""
     loop = """
     out = []
     for item in data:
@@ -151,6 +177,7 @@ def test_list_comp_loop_target_excluded_at_module_level() -> None:
 
 
 def test_function_rules_unchanged_when_module_level_on() -> None:
+    """Checks that the option does not change the name sites of functions."""
     code = """
     def f(param):
         result = param
@@ -160,7 +187,10 @@ def test_function_rules_unchanged_when_module_level_on() -> None:
 
 
 def test_base_profile_includes_module_variables() -> None:
-    """Decisione O chiusa (v1.3.1): la base di ``multimark`` legge le variabili di modulo."""
+    """Checks that the ``multimark`` base reads module variables.
+
+    Decision O is closed (v1.3.1): the base of ``multimark`` reads module variables.
+    """
     code = src(
         """
         total = 0

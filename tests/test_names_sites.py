@@ -1,4 +1,4 @@
-"""Quali variabili sono siti del canale dei nomi (§3.6.1)."""
+"""Tests of which variables are sites of the names channel (§3.6.1 of ``PIPELINE_metodo.md``)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,17 @@ from tests.helpers import src
 
 
 def names(code: str, include_params: bool = False) -> list[str]:
+    """Returns the names of the name sites of a snippet.
+
+    The targets of ``list_comp`` loops in form 0 are excluded, as in the embedding.
+
+    Args:
+        code: Snippet, dedented with ``src``.
+        include_params: Whether parameters are name sites.
+
+    Returns:
+        The names, in rank order.
+    """
     index = AstIndex.from_code(src(code))
     targets = loop_form_targets(find_sites(index), index)
     return [
@@ -18,6 +29,7 @@ def names(code: str, include_params: bool = False) -> list[str]:
 
 
 def test_binding_kinds() -> None:
+    """Checks the kinds of binding that make a name site."""
     code = """
     def f(path):
         total = 0
@@ -36,6 +48,7 @@ def test_binding_kinds() -> None:
 
 
 def test_params_excluded_by_default_and_included_on_request() -> None:
+    """Checks that parameters are name sites only on request."""
     code = """
     def f(alpha, beta=1, *args, gamma, **kwargs):
         alpha = 2
@@ -46,6 +59,7 @@ def test_params_excluded_by_default_and_included_on_request() -> None:
 
 
 def test_rank_follows_first_binding() -> None:
+    """Checks that the rank follows the first binding."""
     code = """
     def f():
         bb = 1
@@ -58,6 +72,7 @@ def test_rank_follows_first_binding() -> None:
 
 
 def test_excluded_names() -> None:
+    """Checks the names that are never name sites."""
     code = """
     import os
     def f(self):
@@ -88,6 +103,7 @@ def test_excluded_names() -> None:
 
 
 def test_dynamic_scope_functions_have_no_name_sites() -> None:
+    """Checks that a function with ``locals``, ``vars``, ``eval`` or ``exec`` has no name sites."""
     for call in ("locals()", "vars()", "eval('1')", "exec('1')"):
         code = f"def f():\n    value = 1\n    {call}\n"
         assert names(code) == []
@@ -95,10 +111,12 @@ def test_dynamic_scope_functions_have_no_name_sites() -> None:
 
 
 def test_module_level_has_no_name_sites() -> None:
+    """Checks that module and class variables are not name sites by default."""
     assert names("value = 1\nclass K:\n    other = 2\n") == []
 
 
 def test_nested_function_belongs_to_outer() -> None:
+    """Checks that the variables of a nested function belong to the outer one."""
     code = """
     def outer():
         first = 1
@@ -112,6 +130,7 @@ def test_nested_function_belongs_to_outer() -> None:
 
 
 def test_list_comp_loop_target_is_not_a_binding() -> None:
+    """Checks that the target of a ``list_comp`` loop is not a name site in either form."""
     loop = """
     def f(items):
         out = []
@@ -128,6 +147,7 @@ def test_list_comp_loop_target_is_not_a_binding() -> None:
 
 
 def test_ordinary_loop_target_is_a_binding() -> None:
+    """Checks that the target of an ordinary loop is a name site."""
     code = """
     def f(items):
         for item in items:
