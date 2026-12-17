@@ -1,6 +1,14 @@
-"""Opzione ``names.bits_per_name`` (§3.11, §6.3 [v1.3.1]; MD27): con 2, una variabile V2 porta 2
-bit (2 bit PRF del nome normalizzato su 2 posizioni della parola di codice); il candidato è valido
-se entrambi coincidono; fino a 32 candidati come con 1 bit."""
+"""Tests of the option ``names.bits_per_name`` (§3.11, §6.3 [v1.3.1]; MD27).
+
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method, version
+1.3.1; MD27 is a deviation from the MCSS paper, listed in ``docs/mcss_deviations.md``. With 2, a
+V2 variable carries 2 bits (2 PRF bits of the normalized name on 2 positions of the codeword);
+a candidate is valid if both match; up to 32 candidates, as with 1 bit.
+
+Attributes:
+    CODE: Two functions with several variables, used by most tests.
+    CFG2: The ``multimark`` base with 2 bits per name.
+"""
 
 from __future__ import annotations
 
@@ -41,13 +49,17 @@ CFG2 = multimark_base().with_(names_bits_per_name=2)
 
 
 def test_name_bits() -> None:
+    """Checks ``name_bits`` for 1 and 2 bits.
+
+    The first position reads the V2 bit; the bits come from the normalized name, so all the style
+    renderings of a name read the same value; all four 2-bit values occur.
+    """
     values: Counter[int] = Counter()
     for key in range(20):
         for name in ("total_count", "totalCount", "item_list", "x", "best_row"):
             one, two = name_bits(key, name, 1), name_bits(key, name, 2)
-            assert one == name_bit(key, name) == two >> 1  # la prima posizione legge il bit V2
+            assert one == name_bit(key, name) == two >> 1
             values[two] += 1
-        # i bit vengono dal nome normalizzato: tutte le rese di stile leggono lo stesso valore
         assert (
             len({name_bits(key, n, 2) for n in ("total_count", "totalCount", "TOTAL_COUNT")}) == 1
         )
@@ -57,6 +69,7 @@ def test_name_bits() -> None:
 
 
 def test_config_validation() -> None:
+    """Checks that 2 bits per name are accepted only with V2 and never in the MCSS profile."""
     assert multimark_base().names_bits_per_name == mcss_profile().names_bits_per_name == 1
     for variant in ("V0", "V1", "V1b", "V2b"):
         with pytest.raises(ValueError):
@@ -68,6 +81,11 @@ def test_config_validation() -> None:
 
 
 def test_layout_function_channel() -> None:
+    """Checks the positions of the names with ``function_channel`` and 2 bits per name.
+
+    The variable of rank ``r`` takes positions ``off + 2r`` and ``off + 2r + 1``; the structural
+    sites keep their positions.
+    """
     key = 77
     index = AstIndex.from_code(CODE)
     one = build_layout(index, multimark_base(), key)
@@ -85,6 +103,7 @@ def test_layout_function_channel() -> None:
 
 
 def test_layout_other_linkings() -> None:
+    """Checks the two positions of the names with ``function_single_run`` and ``positional``."""
     key = 5
     index = AstIndex.from_code(CODE)
     b = CFG2.codeword_length
@@ -102,6 +121,11 @@ def test_layout_other_linkings() -> None:
 
 
 def test_roundtrip_two_bits_per_name() -> None:
+    """Checks embedding and detection with 2 bits per name.
+
+    The number of wrong name bits equals ``n_names_wrong``, the detection has two records per
+    variable and one vote per bit.
+    """
     for key in range(24):
         msg = [random.Random(key).getrandbits(1) for _ in range(24)]
         r = embed(CODE, msg, key, CFG2)
@@ -125,6 +149,7 @@ def test_roundtrip_two_bits_per_name() -> None:
 
 
 def test_original_name_kept_when_both_bits_match() -> None:
+    """Checks that a name is kept when both its bits already match."""
     hits = 0
     for key in range(40):
         msg = [random.Random(key).getrandbits(1) for _ in range(24)]
@@ -144,17 +169,38 @@ def test_original_name_kept_when_both_bits_match() -> None:
 
 
 class _Proposer:
-    """Candidati ``<nome>_c<j>``; registra i ``k`` chiesti."""
+    """Proposer of the candidates ``<name>_c<j>``; records the ``k`` asked.
+
+    Attributes:
+        asked: The values of ``k`` of every call, in order.
+    """
 
     def __init__(self) -> None:
+        """Initializes the proposer with no calls recorded."""
         self.asked: list[int] = []
 
     def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
+        """Returns ``k`` candidates ``<var_name>_c<j>`` and records ``k``.
+
+        Args:
+            code: Code of the program (not used).
+            function_name: Name of the function (not used).
+            var_name: Name of the variable.
+            k: Number of candidates.
+
+        Returns:
+            ``var_name`` followed by ``_c0``, ..., ``_c<k-1>``.
+        """
         self.asked.append(k)
         return [f"{var_name}_c{j}" for j in range(k)]
 
 
 def test_up_to_32_candidates() -> None:
+    """Checks that the embedding asks for up to ``MAX_CANDIDATES`` candidates.
+
+    For a key whose first matching candidate comes after the first 8, the proposer is asked for 8
+    and then for ``MAX_CANDIDATES`` candidates, and the matching one is used.
+    """
     code = "def f(a):\n    total_count = a\n    return total_count\n"
     found = {"late": False}
     for key in range(400):
@@ -176,13 +222,35 @@ def test_up_to_32_candidates() -> None:
 
 
 class _NoMatchProposer(_Proposer):
-    """Solo candidati con almeno un bit diverso da ``want``."""
+    """Proposer of only candidates with at least one bit different from ``want``.
+
+    Attributes:
+        key: Watermark key used to compute the bits.
+        want: The 2-bit value that no candidate has.
+    """
 
     def __init__(self, key: int, want: int) -> None:
+        """Initializes the proposer.
+
+        Args:
+            key: Watermark key used to compute the bits.
+            want: The 2-bit value that no candidate must have.
+        """
         super().__init__()
         self.key, self.want = key, want
 
     def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
+        """Returns ``k`` candidates whose bits differ from ``want`` and records ``k``.
+
+        Args:
+            code: Code of the program (not used).
+            function_name: Name of the function (not used).
+            var_name: Name of the variable.
+            k: Number of candidates.
+
+        Returns:
+            The first ``k`` names ``<var_name>_c<j>`` whose two bits are not ``want``.
+        """
         self.asked.append(k)
         out: list[str] = []
         j = 0
@@ -195,6 +263,11 @@ class _NoMatchProposer(_Proposer):
 
 
 def test_no_candidate_keeps_the_name_and_counts_wrong_votes() -> None:
+    """Checks the case without a valid candidate.
+
+    The original name is kept, the name is counted in ``n_names_no_candidate`` and its 1 or 2 wrong
+    bits in ``n_names_wrong``.
+    """
     code = "def f(a):\n    total_count = a\n    return total_count\n"
     checked = 0
     for key in range(30):
@@ -209,12 +282,17 @@ def test_no_candidate_keeps_the_name_and_counts_wrong_votes() -> None:
         r = embed(code, msg, key, CFG2, proposer=proposer)
         assert proposer.asked == [8, MAX_CANDIDATES]
         assert r.extra["n_names_no_candidate"] == 1 and "total_count = a" in r.code
-        assert r.extra["n_names_wrong"] == bin(have ^ want).count("1")  # 1 o 2 voti sbagliati
+        assert r.extra["n_names_wrong"] == bin(have ^ want).count("1")
         checked += 1
     assert checked > 10
 
 
 def test_inventory_bits_per_name(tmp_path: Path) -> None:
+    """Checks the inventory and its command line with 2 bits per name.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from multimark.cli.inventory import main
     from multimark.inventory import inventory_code
 
@@ -235,6 +313,7 @@ def test_inventory_bits_per_name(tmp_path: Path) -> None:
 
 
 def test_selftest_profiles_and_case() -> None:
+    """Checks the profiles and a case of the selftest with 2 bits per name and ``binding_order``."""
     from multimark.cli.selftest import PROFILES, profiles, run_case
 
     cfgs = profiles(2, "binding_order")

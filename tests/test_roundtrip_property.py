@@ -1,7 +1,11 @@
-"""Proprietà di round trip (§2 P1 passo 6, §4.4 punto 1) su frammenti sintetici generati.
+"""Round-trip properties (§2 P1 step 6, §4.4 item 1) on generated synthetic fragments.
 
-Versione ridotta, per la suite: la prova completa (500 frammenti × 100 chiavi) è
-``python -m multimark.cli.selftest`` e il suo esito è in ``docs/milestone_logs/P1_selftest.txt``.
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method. This is a
+reduced version for the suite: the full check (500 fragments x 100 keys) is
+``python -m multimark.cli.selftest`` and its outcome is in ``docs/milestone_logs/P1_selftest.txt``.
+
+Attributes:
+    SETTINGS: Hypothesis settings of the property tests (25 examples, no deadline).
 """
 
 from __future__ import annotations
@@ -30,6 +34,19 @@ SETTINGS = settings(max_examples=25, deadline=None, suppress_health_check=[Healt
     profile=st.sampled_from(sorted(PROFILES)),
 )
 def test_roundtrip(seed: int, n_statements: int, n_functions: int, key: int, profile: str) -> None:
+    """Checks embedding and detection on a synthetic fragment.
+
+    The embedding writes every site; the agreement misses only the wrong names; without wrong names
+    the decoded message is never a wrong message, and it is the right one when the codeword is fully
+    covered; with fewer sites than codeword bits there are erasures or the decoding is ``ok``.
+
+    Args:
+        seed: Seed of the fragment.
+        n_statements: Number of statements per function.
+        n_functions: Number of functions.
+        key: Watermark key; it also seeds the message.
+        profile: Name of the profile in ``PROFILES`` of the selftest.
+    """
     cfg = PROFILES[profile]
     method = "mcss" if profile == "mcss" else "multimark"
     code = generate(seed, n_statements, n_functions)
@@ -42,7 +59,7 @@ def test_roundtrip(seed: int, n_statements: int, n_functions: int, key: int, pro
     assert d.extra["agreement"] == n_votes - r.extra["n_names_wrong"]
     expected = "".join(map(str, msg))
     if r.extra["n_names_wrong"] == 0:
-        assert d.decoded_message in (None, expected)  # mai un messaggio sbagliato
+        assert d.decoded_message in (None, expected)
     layout = build_layout(AstIndex.from_code(r.code), cfg, key)
     covered = len({i for s in layout.slots for i in s.indices}) == cfg.codeword_length
     if covered and r.extra["n_names_wrong"] == 0:
@@ -55,6 +72,13 @@ def test_roundtrip(seed: int, n_statements: int, n_functions: int, key: int, pro
 @given(seed=st.integers(0, 10**6), key=st.integers(0, 2**31 - 1),
        profile=st.sampled_from(sorted(PROFILES)))  # fmt: skip
 def test_readings_invariant_to_comments(seed: int, key: int, profile: str) -> None:
+    """Checks that adding and removing comments does not change the readings.
+
+    Args:
+        seed: Seed of the fragment and of the message.
+        key: Watermark key.
+        profile: Name of the profile in ``PROFILES`` of the selftest.
+    """
     cfg = PROFILES[profile]
     code = generate(seed, 20, 2)
     msg = [random.Random(seed).getrandbits(1) for _ in range(cfg.message_bits)]
@@ -65,6 +89,7 @@ def test_readings_invariant_to_comments(seed: int, key: int, profile: str) -> No
 
 
 def test_readings_invariant_to_black() -> None:
+    """Checks that reformatting with ``black`` does not change the readings (skipped without it)."""
     black = __import__("pytest").importorskip("black")
     for seed in range(8):
         for cfg in PROFILES.values():

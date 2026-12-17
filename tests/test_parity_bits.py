@@ -1,8 +1,18 @@
-"""P8: numero di bit di controllo libero (``parity_bits``) e matrice ``maxdist``.
+"""P8: free number of parity bits (``parity_bits``) and the ``maxdist`` matrix.
 
-Le cinque coppie (messaggio ``m``, bit di controllo ``p``, matrice) sono quelle decise da Ivan per
-P8; ``m = 24``/``p = 8``/``dmin4`` è P6. Con ``parity_bits = None`` tutto resta come prima (vedi
-anche ``test_golden_embed_detect.py``).
+The five pairs (message ``m``, parity bits ``p``, matrix) are those decided by Ivan for P8;
+``m = 24``/``p = 8``/``dmin4`` is P6. With ``parity_bits = None`` everything stays as before (see
+also ``test_golden_embed_detect.py``).
+
+Attributes:
+    P8_PAIRS: The five P8 pairs as ``(m, p, matrix, d)``, where ``d`` is the exact minimum
+        distance computed with ``codec_check.minimum_distance``.
+    PROGRAMS: Golden programs; the tests use the long CodeNet ones.
+    KEY: Watermark key, fixed and used only by the tests.
+    T_ANY: Value of ``t`` passed when ``parity_bits`` is given (then ``t`` does not matter).
+    ANALYSE_P6_BEFORE: Values of ``analyse(24, 2, "dmin4", samples=2000)`` produced by the code
+        before the fix for codewords shorter than 9 bits (commit ``b959850``), as
+        ``(f, exact, p_unique, p_wrong_e1, n)``.
 """
 
 from __future__ import annotations
@@ -31,7 +41,6 @@ from multimark.detect import detect
 from multimark.embed import embed
 from multimark.synthetic import generate
 
-# (m, p, matrice, distanza minima esatta calcolata con codec_check.minimum_distance)
 P8_PAIRS = [
     (4, 2, "maxdist", 2),
     (8, 4, "maxdist", 3),
@@ -40,26 +49,41 @@ P8_PAIRS = [
     (20, 8, "dmin4", 4),
 ]
 PROGRAMS = Path(__file__).parent / "fixtures" / "golden_programs.jsonl"
-KEY = 0x0DDC0FFEE2026  # fissa, solo per i test
-T_ANY = 2  # con parity_bits indicato t non conta
+KEY = 0x0DDC0FFEE2026
+T_ANY = 2
 
 
 def _messages(m: int, n: int, seed: int) -> list[list[int]]:
+    """Returns random messages.
+
+    Args:
+        m: Number of bits of each message.
+        n: Number of messages.
+        seed: Seed of the random generator.
+
+    Returns:
+        ``n`` messages of ``m`` bits.
+    """
     rng = random.Random(seed)
     return [[rng.getrandbits(1) for _ in range(m)] for _ in range(n)]
 
 
 def _long_programs() -> list[str]:
+    """Returns the code of the CodeNet programs among the golden programs."""
     rows = [json.loads(line) for line in PROGRAMS.read_text(encoding="utf-8").splitlines()]
     return [r["code"] for r in rows if r["program_id"].startswith("codenet/")]
 
 
-# ---------------------------------------------------------------------------- identità con None
 def test_parity_none_equals_4t() -> None:
+    """Checks that ``parity_bits = 4t`` gives the same matrices, codewords and decoding as ``None``.
+
+    The pair ``dmin4`` with ``t = 8`` is skipped: it was already an error (``NotImplementedError``)
+    before P8.
+    """
     for matrix in MATRICES:
         for t in T_VALUES:
             if matrix == "dmin4" and t == 8:
-                continue  # già un errore (NotImplementedError) prima di P8
+                continue
             p = 4 * t
             assert matrix_digest(24, t, matrix) == matrix_digest(24, t, matrix, parity_bits=p)
             assert parity_matrix(24, t, matrix) == parity_matrix(24, t, matrix, parity_bits=p)
@@ -75,6 +99,7 @@ def test_parity_none_equals_4t() -> None:
 
 
 def test_maxdist_equals_dmin4_when_enough() -> None:
+    """Checks that ``maxdist`` equals ``dmin4`` when there are enough rows of odd weight >= 3."""
     for p in range(4, 9):
         for m in range(1, 2 ** (p - 1) - p + 1):
             assert parity_matrix(m, T_ANY, "maxdist", parity_bits=p) == parity_matrix(
@@ -83,15 +108,23 @@ def test_maxdist_equals_dmin4_when_enough() -> None:
 
 
 def test_all_matrices() -> None:
+    """Checks the list of matrices, ``maxdist`` without parity bits and an unknown matrix."""
     assert ALL_MATRICES == ("random", "dmin4", "maxdist")
     assert parity_matrix(5, T_ANY, "maxdist", parity_bits=0) == [[] for _ in range(5)]
     with pytest.raises(ValueError):
         parity_matrix(5, T_ANY, "other", parity_bits=3)
 
 
-# ---------------------------------------------------------------------------- le cinque coppie
 @pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
 def test_p8_minimum_distance(m: int, p: int, matrix: str, d: int) -> None:
+    """Checks the minimum distance of a P8 pair.
+
+    Args:
+        m: Number of message bits.
+        p: Number of parity bits.
+        matrix: Code matrix.
+        d: Expected minimum distance (at least 4 for ``dmin4``).
+    """
     assert minimum_distance(m, T_ANY, matrix, parity_bits=p) == d
     if matrix == "dmin4":
         assert d >= 4
@@ -99,16 +132,25 @@ def test_p8_minimum_distance(m: int, p: int, matrix: str, d: int) -> None:
 
 @pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
 def test_p8_erasures_recoverable(m: int, p: int, matrix: str, d: int) -> None:
+    """Checks which sets of erasures a P8 pair decodes.
+
+    Every set of at most ``d - 1`` erasures decodes to the right message; ``d`` erasures on the
+    support of a codeword of minimum weight give ``ambiguous``.
+
+    Args:
+        m: Number of message bits.
+        p: Number of parity bits.
+        matrix: Code matrix.
+        d: Minimum distance of the pair.
+    """
     b = m + p
     for msg in _messages(m, 3, seed=m * 100 + p):
         cw = encode(msg, T_ANY, matrix, parity_bits=p)
         assert len(cw) == b
-        # ogni insieme di al più d − 1 cancellazioni si decodifica in modo unico e corretto
         for f in range(d):
             for erased in itertools.combinations(range(b), f):
                 tally = [ERASURE if i in erased else v for i, v in enumerate(cw)]
                 assert decode_erasures(tally, m, T_ANY, matrix, parity_bits=p) == (msg, "ok")
-    # con d cancellazioni sul supporto di una parola di peso minimo la decodifica è ambigua
     support = None
     for w in range(1, 5):
         for pos in itertools.combinations(range(m), w):
@@ -126,11 +168,24 @@ def test_p8_erasures_recoverable(m: int, p: int, matrix: str, d: int) -> None:
 @pytest.mark.parametrize("variant", ["V2", "V0"])
 @pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
 def test_p8_roundtrip(m: int, p: int, matrix: str, d: int, variant: str) -> None:
+    """Checks embedding and detection with a P8 pair.
+
+    On synthetic fragments with many sites (114-248) the coverage is complete and the message
+    is exact. On the CodeNet programs (3-36 sites) the same rules hold, but the coverage is rarely
+    complete: the status is ``OK`` whenever there are at least ``m + p`` sites, and a decoded
+    message is always right.
+
+    Args:
+        m: Number of message bits.
+        p: Number of parity bits.
+        matrix: Code matrix.
+        d: Minimum distance of the pair (not used).
+        variant: Names variant (``V2`` with names, ``V0`` without).
+    """
     cfg = multimark_base().with_(
         message_bits=m, parity_bits=p, code_matrix=matrix, names_variant=variant
     )
     assert cfg.codeword_length == m + p
-    # Frammenti sintetici con molti siti (114–248): copertura completa e messaggio esatto.
     for s in range(3):
         msg = "".join(map(str, _messages(m, 1, seed=2000 + s)[0]))
         e = embed(generate(500 + s, 120), msg, KEY, cfg)
@@ -139,7 +194,6 @@ def test_p8_roundtrip(m: int, p: int, matrix: str, d: int, variant: str) -> None
         assert r.status == "OK" and r.extra["agreement"] == r.extra["n_votes"]
         assert r.extra["n_erasures"] == 0 and r.extra["decode_status"] == "ok"
         assert r.decoded_message == msg
-    # Programmi CodeNet (3–36 siti): stesse regole, ma la copertura di rado è completa.
     for i, code in enumerate(_long_programs()):
         msg = "".join(map(str, _messages(m, 1, seed=1000 + i)[0]))
         e = embed(code, msg, KEY, cfg)
@@ -154,31 +208,39 @@ def test_p8_roundtrip(m: int, p: int, matrix: str, d: int, variant: str) -> None
             assert r.decoded_message == msg
 
 
-# ---------------------------------------------------------------------------- Config
 def test_parity_bits_validation() -> None:
+    """Checks the validation of ``parity_bits`` in ``Config``.
+
+    With 8 rows and 4 parity bits ``dmin4`` is rejected: there are only ``2^3 - 4 = 4`` vectors of
+    odd weight >= 3. With ``None`` there is no new check: as before P8, the configuration is built
+    and fails only when used.
+    """
     bad: list[Any] = [-1, 17, True, "4", 2.0]
     for value in bad:
         with pytest.raises(ValueError):
             Config(parity_bits=value)
-    with pytest.raises(ValueError):  # 2^3 − 4 = 4 vettori di peso dispari ≥ 3 per 8 righe
+    with pytest.raises(ValueError):
         Config(message_bits=8, parity_bits=4, code_matrix="dmin4")
     for p in range(17):
         assert Config(parity_bits=p, code_matrix="maxdist").n_parity == p
         assert Config(parity_bits=p, code_matrix="random").codeword_length == 24 + p
     with pytest.raises(ValueError):
         Config(code_matrix="nope")
-    # con None nessun controllo nuovo: come prima di P8 si costruisce e fallisce solo all'uso
     cfg = Config(t=8, code_matrix="dmin4")
     assert cfg.parity_bits is None and cfg.codeword_length == 56
 
 
 def test_parity_bits_overrides_t() -> None:
+    """Checks that ``parity_bits`` overrides ``t``.
+
+    Embedding and detection with ``t = 4, parity_bits = 8`` are identical to those of ``t = 2``
+    (8 parity bits).
+    """
     cfg = Config(t=4, parity_bits=8)
     assert cfg.n_parity == 8 and cfg.codeword_length == 32
     for msg in _messages(24, 5, seed=3):
         assert encode(msg, 4, "dmin4", parity_bits=8) == encode(msg, 2, "dmin4")
         assert encode(msg, 0, "random", parity_bits=12) == encode(msg, 3, "random")
-    # inserimento e rilevazione identici a quelli di t = 2 (8 bit di controllo)
     code = _long_programs()[0]
     text = "101100111000111100001010"
     a = embed(code, text, KEY, Config(t=2))
@@ -189,10 +251,13 @@ def test_parity_bits_overrides_t() -> None:
     assert (ra.score, ra.extra, ra.decoded_message) == (rb.score, rb.extra, rb.decoded_message)
 
 
-# ---------------------------------------------------------------------------- codec_check.analyse
 def test_analyse_small_codeword() -> None:
-    """Con B < 9 ``analyse`` si ferma a f = B − 1 e coincide con l'enumerazione completa delle
-    cancellazioni decodificate da ``decode_erasures`` (m = 4, p = 2, ``maxdist``: B = 6)."""
+    """Checks ``analyse`` on codewords shorter than 9 bits.
+
+    With ``B < 9`` ``analyse`` stops at ``f = B - 1`` and agrees with the full enumeration of the
+    erasures decoded by ``decode_erasures`` (``m = 4``, ``p = 2``, ``maxdist``: ``B = 6``); the
+    values are those of the report. With ``B = 3`` the rows go up to ``f = 2``, without errors.
+    """
     m, p, b = 4, 2, 6
     rows = analyse(m, T_ANY, "maxdist", samples=1000, parity_bits=p)
     assert [r.f for r in rows] == list(range(b)) and all(r.exact for r in rows)
@@ -208,13 +273,10 @@ def test_analyse_small_codeword() -> None:
             for e in sets
         )  # fmt: skip
         assert r.n == len(sets) and r.p_unique == ok / len(sets), r.f
-    assert [r.p_unique for r in rows] == [1.0, 1.0, 11 / 15, 0.0, 0.0, 0.0]  # come nel report
-    # B = 3: righe fino a f = 2, senza errori
+    assert [r.p_unique for r in rows] == [1.0, 1.0, 11 / 15, 0.0, 0.0, 0.0]
     assert [r.f for r in analyse(2, T_ANY, "maxdist", samples=10, parity_bits=1)] == [0, 1, 2]
 
 
-# Valori di analyse(24, 2, "dmin4", samples=2000) prodotti con il codice prima della correzione
-# per B < 9 (commit b959850): (f, esatto, p_unique, p_wrong_e1, n).
 ANALYSE_P6_BEFORE = [
     (0, True, 1.0, 0.0, 1),
     (1, True, 1.0, 0.0, 32),
@@ -229,5 +291,6 @@ ANALYSE_P6_BEFORE = [
 
 
 def test_analyse_p6_unchanged() -> None:
+    """Checks that ``analyse`` gives for P6 the values of ``ANALYSE_P6_BEFORE``."""
     rows = analyse(24, 2, "dmin4", samples=2000)
     assert [(r.f, r.exact, r.p_unique, r.p_wrong_e1, r.n) for r in rows] == ANALYSE_P6_BEFORE

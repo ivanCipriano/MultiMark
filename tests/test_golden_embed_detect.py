@@ -1,20 +1,29 @@
-"""Valori di riferimento di inserimento e rilevazione (P8, prima del parametro ``parity_bits``).
+"""Reference values of embedding and detection (P8, before the parameter ``parity_bits``).
 
-Il JSON ``fixtures/golden_embed_detect.json`` è stato prodotto con il codice della libreria a
-``8ca6db5`` (libreria identica a ``b2b6c18``, quella congelata in P6) prima di toccare ``codec``,
-``config``, ``embed`` e ``detect``. Il test dimostra che l'aggiunta di ``parity_bits`` non cambia
-niente quando il campo vale ``None``:
+The JSON ``fixtures/golden_embed_detect.json`` was produced with the code of the library at
+``8ca6db5`` (a library identical to ``b2b6c18``, the one frozen in P6) before ``codec``,
+``config``, ``embed`` and ``detect`` were changed. The test shows that adding ``parity_bits``
+changes nothing when the field is ``None``:
 
-- sui 10 programmi di ``fixtures/golden_programs.jsonl`` (5 di ``tiny_functions.jsonl``, fra cui
-  uno senza siti, e 5 programmi CodeNet lunghi di ``p2_failures.jsonl``), per i tre profili
-  congelati (``mcss`` main, ``multimark`` B = prudent e D = high_capacity): codice marcato, stato,
-  motivo ed ``extra`` dell'inserimento; stato, punteggio, motivo, messaggio decodificato ed
-  ``extra`` (siti compresi) della rilevazione sul codice marcato e sull'originale;
-- le impronte SHA-256 delle matrici ``random`` e ``dmin4`` per ogni ``t`` definito.
+- on the 10 programs of ``fixtures/golden_programs.jsonl`` (5 from ``tiny_functions.jsonl``, one
+  of them without sites, and 5 long CodeNet programs from ``p2_failures.jsonl``), for the three
+  frozen profiles (``mcss`` main, ``multimark`` B = prudent and D = high_capacity): marked code,
+  status, reason and ``extra`` of the embedding; status, score, reason, decoded message and
+  ``extra`` (sites included) of the detection on the marked and on the original code;
+- the SHA-256 digests of the ``random`` and ``dmin4`` matrices for every defined ``t``.
 
-Chiave, messaggio e seme del registro sono fissi e scritti qui (non è una chiave d'uso).
-``library_version`` si esclude dal confronto. Per rigenerare il JSON (solo se una modifica del
-comportamento è voluta e approvata): ``python -m tests.test_golden_embed_detect --write``.
+Key, message and registry seed are fixed and written here (not a key in real use).
+``library_version`` is left out of the comparison. To regenerate the JSON (only if a change of
+behaviour is wanted and approved): ``python -m tests.test_golden_embed_detect --write``.
+
+Attributes:
+    FIXTURES: Directory of the test files.
+    PROGRAMS: The 10 input programs.
+    GOLDEN: Reference values.
+    GOLDEN_KEY: Watermark key, fixed and used only by this test.
+    GOLDEN_MESSAGE: The 24-bit message.
+    GOLDEN_REGISTRY_SEED: Seed of the decoys of the registry.
+    PROFILES: Short name of each frozen profile -> name of its preset in the demo.
 """
 
 from __future__ import annotations
@@ -33,20 +42,36 @@ from multimark.embed import embed
 FIXTURES = Path(__file__).parent / "fixtures"
 PROGRAMS = FIXTURES / "golden_programs.jsonl"
 GOLDEN = FIXTURES / "golden_embed_detect.json"
-GOLDEN_KEY = 0x5A17C0DE2026BEEF  # fissa, solo per questo test
+GOLDEN_KEY = 0x5A17C0DE2026BEEF
 GOLDEN_MESSAGE = "101100111000111100001010"
 GOLDEN_REGISTRY_SEED = 2026
 PROFILES = {"mcss": "mcss_main", "B": "multimark_prudent", "D": "multimark_high_capacity"}
 
 
 def _plain(value: Any) -> Any:
-    """Forma JSON (tuple → liste, chiavi ordinate) senza ``library_version``."""
+    """Returns the JSON form of a value, without ``library_version``.
+
+    Args:
+        value: Value to convert; for a dictionary the key ``library_version`` is dropped.
+
+    Returns:
+        The value after a JSON round trip with sorted keys (tuples become lists).
+    """
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if k != "library_version"}
     return json.loads(json.dumps(value, sort_keys=True))
 
 
 def _detect_view(code: str, preset_name: str) -> dict[str, Any]:
+    """Runs the detection of a preset and returns the fields compared by the test.
+
+    Args:
+        code: Code to check.
+        preset_name: Name of the preset in the demo.
+
+    Returns:
+        Status, score, reason, decoded message, native decision and extra fields of the detection.
+    """
     preset = PRESETS[preset_name]
     d = detect(code, GOLDEN_MESSAGE, GOLDEN_KEY, preset.config(),
                registry_seed=GOLDEN_REGISTRY_SEED, method=preset.method)  # fmt: skip
@@ -56,6 +81,14 @@ def _detect_view(code: str, preset_name: str) -> dict[str, Any]:
 
 
 def compute() -> dict[str, Any]:
+    """Computes the reference values with the current code.
+
+    The ``dmin4`` matrix is left out for ``t = 8``: it is not defined for 32 parity bits.
+
+    Returns:
+        ``cases`` (embedding and detections of every profile and program) and ``matrix_digests``,
+        in JSON form.
+    """
     programs = [json.loads(line) for line in PROGRAMS.read_text(encoding="utf-8").splitlines()]
     cases: dict[str, Any] = {}
     for prog in programs:
@@ -75,12 +108,13 @@ def compute() -> dict[str, Any]:
         f"{matrix}|t={t}": matrix_digest(24, t, matrix)
         for matrix in MATRICES
         for t in T_VALUES
-        if not (matrix == "dmin4" and t == 8)  # dmin4 non è definita per 32 bit di parità
+        if not (matrix == "dmin4" and t == 8)
     }
     return _plain({"cases": cases, "matrix_digests": digests})
 
 
 def test_golden_embed_detect() -> None:
+    """Checks that the current code gives exactly the reference values."""
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     actual = compute()
     assert sorted(actual["cases"]) == sorted(expected["cases"])
@@ -90,7 +124,7 @@ def test_golden_embed_detect() -> None:
 
 
 def test_golden_covers_ok_and_failed() -> None:
-    """Il corpus contiene inserimenti riusciti e almeno un caso senza siti."""
+    """Checks that the corpus has successful embeddings and at least one case without sites."""
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     statuses = {c["embed"]["status"] for c in expected["cases"].values()}
     reasons = {c["embed"]["reason"] for c in expected["cases"].values()}
@@ -98,7 +132,7 @@ def test_golden_covers_ok_and_failed() -> None:
 
 
 def test_matrices_tuple_unchanged() -> None:
-    """``MATRICES`` resta com'è: la demo ``cli/codec_matrices.py`` la scorre."""
+    """Checks that ``MATRICES`` is unchanged: the demo ``cli/codec_matrices.py`` iterates on it."""
     assert MATRICES == ("random", "dmin4")
 
 

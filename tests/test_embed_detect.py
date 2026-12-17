@@ -1,4 +1,11 @@
-"""Inserimento (§3.9) e rilevazione (§3.10): stati, round trip, opzioni di §3.11, registro."""
+"""Tests of embedding (§3.9) and detection (§3.10): statuses, round trip, options, registry.
+
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method; the options
+are those of §3.11.
+
+Attributes:
+    RICH: Two functions with sites of many channels, a docstring and an inline comment.
+"""
 
 from __future__ import annotations
 
@@ -63,11 +70,20 @@ RICH = src(
 
 
 def _msg(seed: int) -> list[int]:
+    """Returns a random 24-bit message.
+
+    Args:
+        seed: Seed of the random generator.
+
+    Returns:
+        24 random bits.
+    """
     rng = random.Random(seed)
     return [rng.getrandbits(1) for _ in range(24)]
 
 
 def test_syntax_error() -> None:
+    """Checks that invalid code gives ``FAILED`` with reason ``syntax_error``."""
     r = embed("def f(:\n", _msg(0), 1, multimark_base())
     assert (r.status, r.reason, r.code) == ("FAILED", "syntax_error", "def f(:\n")
     d = detect("def f(:\n", _msg(0), 1, multimark_base())
@@ -75,6 +91,7 @@ def test_syntax_error() -> None:
 
 
 def test_no_sites() -> None:
+    """Checks that code without sites gives ``FAILED`` with reason ``no_sites``."""
     r = embed("print(1)\n", _msg(0), 1, multimark_base())
     assert (r.status, r.reason) == ("FAILED", "no_sites")
     d = detect("print(1)\n", _msg(0), 1, multimark_base(), registry_seed=1)
@@ -82,6 +99,7 @@ def test_no_sites() -> None:
 
 
 def test_message_formats() -> None:
+    """Checks the accepted message formats and the errors for invalid ones."""
     assert message_to_bits("0101", 4) == [0, 1, 0, 1]
     with pytest.raises(ValueError):
         message_to_bits("012", 3)
@@ -97,6 +115,14 @@ def test_message_formats() -> None:
     ids=["multimark", "mcss"],
 )
 def test_roundtrip_all_votes_agree(cfg: Config, method: str) -> None:
+    """Checks that all votes agree except those of the wrong names.
+
+    Without wrong names the score is ``n_votes * log10(2)``.
+
+    Args:
+        cfg: Configuration.
+        method: Method name used for the decoys of the registry.
+    """
     for seed in range(5):
         m = _msg(seed)
         r = embed(RICH, m, 1000 + seed, cfg)
@@ -112,11 +138,13 @@ def test_roundtrip_all_votes_agree(cfg: Config, method: str) -> None:
 
 
 def test_comments_and_docstrings_survive() -> None:
+    """Checks that comments and docstrings survive the embedding."""
     r = embed(RICH, _msg(1), 77, multimark_base())
     assert "# commento in riga" in r.code and '"""Riassume i record."""' in r.code
 
 
 def test_status_ok_when_enough_sites() -> None:
+    """Checks a code with more sites than codeword bits: status ``OK`` and exact message."""
     body = "".join(f"    v{i} = a[0:{i}]\n" for i in range(1, 40))
     code = "def f(a):\n" + body
     r = embed(code, _msg(2), 5, multimark_base())
@@ -130,6 +158,7 @@ def test_status_ok_when_enough_sites() -> None:
 
 
 def test_wrong_key_scores_low() -> None:
+    """Checks that the right key scores above 10 and a wrong key below."""
     body = "".join(f"    v{i} = a[0:{i}]\n" for i in range(1, 40))
     code = "def f(a):\n" + body
     r = embed(code, _msg(3), 5, multimark_base())
@@ -146,6 +175,11 @@ def test_wrong_key_scores_low() -> None:
      {"channels": "mcss8"}, {"names_module_level": False}, {"names_include_params": True}],
 )  # fmt: skip
 def test_options_roundtrip(changes: dict) -> None:
+    """Checks the round trip with an option of §3.11 changed.
+
+    Args:
+        changes: Fields changed in the ``multimark`` base.
+    """
     cfg = multimark_base().with_(**changes)
     m = _msg(4)
     r = embed(RICH, m, 4242, cfg)
@@ -156,12 +190,14 @@ def test_options_roundtrip(changes: dict) -> None:
 
 
 def test_embed_is_deterministic() -> None:
+    """Checks that the embedding is deterministic."""
     a = embed(RICH, _msg(5), 11, multimark_base())
     b = embed(RICH, _msg(5), 11, multimark_base())
     assert a.code == b.code and a.extra == b.extra
 
 
 def test_binomial_score() -> None:
+    """Checks the binomial and the normal tail scores."""
     assert binom_tail_score(10, 10) == pytest.approx(10 * math.log10(2))
     assert binom_tail_score(10, 0) == 0.0
     expected = -math.log10(sum(math.comb(10, k) for k in range(7, 11)) / 1024)
@@ -170,19 +206,23 @@ def test_binomial_score() -> None:
 
 
 def test_registry_decoys() -> None:
+    """Checks the decoys of the registry.
+
+    A decoy equal to the expected message is replaced with the one of ``j + 10**6``.
+    """
     exp = _msg(6)
     decoys = registry_decoys(20261001, "multimark", 15, exp, 24)
     assert len(decoys) == 15 and all(len(d) == 24 for d in decoys)
     v1 = derive_seed(20261001, "multimark-registry", "1") % 2**24
     assert decoys[0] == [int(c) for c in format(v1, "024b")]
     assert registry_decoys(20261001, "multimark", 15, exp, 24) == decoys
-    # un'esca uguale al messaggio atteso si sostituisce con quella di j + 10**6
     replaced = registry_decoys(20261001, "multimark", 1, decoys[0], 24)[0]
     v = derive_seed(20261001, "multimark-registry", str(1 + 10**6)) % 2**24
     assert replaced == [int(c) for c in format(v, "024b")]
 
 
 def test_registry_seed_required_for_secondary_scores() -> None:
+    """Checks that the registry seed is required unless the registry has size 1."""
     r = embed(RICH, _msg(7), 1, multimark_base())
     with pytest.raises(ValueError):
         detect(r.code, _msg(7), 1, multimark_base())
@@ -191,6 +231,11 @@ def test_registry_seed_required_for_secondary_scores() -> None:
 
 
 def test_weighted_voting(tmp_path: Path) -> None:
+    """Checks the weighted vote and that the weighted vote with erasures is not implemented.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     weights = tmp_path / "w.json"
     weights.write_text(json.dumps({"names": 0.5}), encoding="utf-8")
     cfg = multimark_base().with_(voting="weighted", channel_weights=str(weights))
@@ -203,6 +248,7 @@ def test_weighted_voting(tmp_path: Path) -> None:
 
 
 def test_mcss_native_decision_uses_decoding() -> None:
+    """Checks that the native decision of MCSS is whether the decoded message is right."""
     body = "".join(f"    v{i} = a[{i}] < 1\n" for i in range(1, 40))
     code = "def f(a):\n" + body
     r = embed(code, _msg(9), 5, mcss_profile())
@@ -211,6 +257,7 @@ def test_mcss_native_decision_uses_decoding() -> None:
 
 
 def test_detect_votes_match_codeword_positions() -> None:
+    """Checks the site records of the detection and their number of votes."""
     m = _msg(10)
     cfg = multimark_base()
     r = embed(RICH, m, 99, cfg)

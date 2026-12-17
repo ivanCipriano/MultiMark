@@ -1,4 +1,4 @@
-"""Profili di configurazione (§3.11)."""
+"""Tests of the configuration profiles (§3.11 of ``PIPELINE_metodo.md``)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from multimark.config import Config, mcss_profile, multimark_base
 
 
 def test_profiles() -> None:
+    """Checks the main fields of the ``multimark`` base and of the MCSS profile."""
     base = multimark_base()
     assert (base.t, base.message_bits, base.codeword_length) == (2, 24, 32)
     assert (base.linking, base.mask, base.canonical, base.names_variant) == (
@@ -34,9 +35,15 @@ def test_profiles() -> None:
      {"channels": "all"}],
 )  # fmt: skip
 def test_config_validation(changes: dict) -> None:
+    """Checks that an invalid field of ``Config`` raises ``ValueError``.
+
+    Args:
+        changes: Fields passed to ``Config``.
+    """
     with pytest.raises(ValueError):
         Config(**changes)
 
 
 def test_codeword_length() -> None:
+    """Checks the codeword length for every ``t``."""
     assert [codec.codeword_length(24, t) for t in (0, 2, 4, 8)] == [24, 32, 40, 56]

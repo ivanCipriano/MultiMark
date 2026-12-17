@@ -1,19 +1,24 @@
-"""Rinomina coerente di tutte le variabili, per i test di proprietà dell'indipendenza dai nomi
-(``canonical.same_kind = binding_order``, MD28).
+"""Consistent renaming of all the variables, for the property tests of name independence.
 
-Una variabile è un gruppo di binding con lo stesso nome nello stesso scope di LibCST (modulo,
-funzione, ``lambda``, comprehension), con tutti i suoi accessi. Due modi:
+Used for ``canonical.same_kind = binding_order`` (deviation MD28 from the MCSS paper, listed in
+``docs/mcss_deviations.md``).
 
-- ``split_scopes=False`` (per nome): ogni nome di variabile diventa ``zq<k>`` in tutte le variabili
-  che lo portano, quindi due variabili omonime restano omonime; un nome si rinomina solo se tutte
-  le sue variabili si possono rinominare;
-- ``split_scopes=True`` (per variabile): ogni variabile riceve un nome suo, anche se ha lo stesso
-  nome di una variabile di un altro scope.
+A variable is a group of bindings with the same name in the same LibCST scope (module, function,
+``lambda``, comprehension), with all its accesses. Two modes:
 
-``k`` segue un ordine casuale dato da ``seed``. Restano fuori: attributi di classe (scope di
-classe; con ``split_scopes=False`` anche le variabili omonime), nomi di funzioni, classi e
-``import`` (e, per nome, le variabili omonime), nomi ``global``/``nonlocal``, nomi che coprono un
-builtin, nomi che iniziano con ``__``.
+- ``split_scopes=False`` (by name): every variable name becomes ``zq<k>`` in all the variables
+  that carry it, so two variables with the same name keep the same name; a name is renamed only
+  if all its variables can be renamed;
+- ``split_scopes=True`` (by variable): every variable gets a name of its own, even if it has the
+  same name as a variable of another scope.
+
+``k`` follows a random order given by ``seed``. Left out: class attributes (class scope; with
+``split_scopes=False`` also the variables with the same name), names of functions, classes and
+``import`` (and, by name, the variables with the same name), ``global``/``nonlocal`` names, names
+that shadow a builtin, names that start with ``__``.
+
+Attributes:
+    _BUILTINS: Names of the builtins, never renamed.
 """
 
 from __future__ import annotations
@@ -32,16 +37,43 @@ _BUILTINS = frozenset(builtins.__dict__)
 
 
 class _Rename(cst.CSTTransformer):
+    """LibCST transformer that gives new names to chosen ``Name`` nodes.
+
+    Attributes:
+        names: New name of each node, by ``id`` of the original node.
+    """
     def __init__(self, names: dict[int, str]) -> None:
+        """Initializes the transformer.
+
+        Args:
+            names: New name of each node, by ``id`` of the original node.
+        """
         super().__init__()
         self.names = names
 
     def leave_Name(self, original_node: cst.Name, updated_node: cst.Name) -> Any:
+        """Renames a ``Name`` node if it has a new name.
+
+        Args:
+            original_node: Node of the original tree, used to look up the new name.
+            updated_node: Node after the transformation of its children.
+
+        Returns:
+            ``updated_node`` with the new name, or unchanged.
+        """
         new = self.names.get(id(original_node))
         return updated_node.with_changes(value=new) if new is not None else updated_node
 
 
 def _declared(tree: ast.AST) -> set[str]:
+    """Returns the names declared ``global`` or ``nonlocal`` anywhere in a tree.
+
+    Args:
+        tree: Parsed module.
+
+    Returns:
+        The declared names.
+    """
     out: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Global, ast.Nonlocal)):
@@ -50,7 +82,16 @@ def _declared(tree: ast.AST) -> set[str]:
 
 
 def _group(scope: Any, name: str) -> Optional[list[cst.Name]]:
-    """Nodi ``Name`` di una variabile (binding e accessi); ``None`` se non è rinominabile."""
+    """Returns the ``Name`` nodes of a variable: bindings and accesses.
+
+    Args:
+        scope: LibCST scope of the variable.
+        name: Name of the variable.
+
+    Returns:
+        The nodes, or ``None`` if the variable cannot be renamed (a binding or an access that is
+        not a plain ``Name``).
+    """
     nodes: list[cst.Name] = []
     for assignment in scope.assignments[name]:
         node = getattr(assignment, "node", None)
@@ -67,7 +108,17 @@ def _group(scope: Any, name: str) -> Optional[list[cst.Name]]:
 
 
 def rename_all_variables(code: str, seed: int, split_scopes: bool = True) -> tuple[str, int]:
-    """Codice con le variabili rinominate e numero di nomi nuovi usati."""
+    """Renames all the variables of a program.
+
+    Args:
+        code: Source code.
+        seed: Seed of the random order of the new names ``zq<k>``.
+        split_scopes: ``True`` to give every variable a name of its own, ``False`` to rename by name
+            (see the module docstring).
+
+    Returns:
+        The renamed code and the number of new names used.
+    """
     tree = ast.parse(code)
     skip = _declared(tree) | _BUILTINS
     existing = identifiers_in(tree)
