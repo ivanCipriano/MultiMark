@@ -1,7 +1,8 @@
-"""MultiMark: watermark multi-bit post-hoc per codice Python, e reimplementazione di MCSS.
+"""MultiMark: post-hoc multi-bit watermark for Python code, and a reimplementation of MCSS.
 
-Vedi ``PIPELINE_metodo.md`` (specifica vincolante). Stato: P0 (riconoscimento dei siti e
-inventario); inserimento e rilevazione arrivano in P1.
+See ``PIPELINE_metodo.md`` (the binding specification of the method). The package docstring
+dates from phase P0 of the development plan (recognition of the sites and inventory); embedding
+and detection were added in phase P1.
 """
 
 from __future__ import annotations
