@@ -5,16 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "multimark"
 version = "0.0.1"
-description = "Watermark multi-bit post-hoc per codice Python (MultiMark) e reimplementazione di MCSS"
+description = "Post-hoc multi-bit watermark for Python code (MultiMark) and reimplementation of MCSS"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = ["libcst"]
 
 [project.optional-dependencies]
 neural = ["torch", "transformers"]
-# Pagina web del dimostratore (multimark/cli/demo_web.py, P7.d): solo lì si importa streamlit;
-# black, ruff e python-minifier (attacchi T1.1, T1.2, T4.1, solo in multimark/cli/demo_attacks.py)
-# con le versioni fissate in wm-bench (requirements-bench-core.lock).
+# Web page of the demo (multimark/cli/demo_web.py, P7.d): streamlit is imported only there;
+# black, ruff and python-minifier (attacks T1.1, T1.2, T4.1, only in multimark/cli/demo_attacks.py)
+# with the versions pinned in wm-bench (requirements-bench-core.lock).
 demo = ["streamlit>=1.30", "black==24.10.0", "ruff==0.7.4", "python-minifier==2.11.3"]
 dev = ["pytest", "hypothesis", "ruff", "mypy<1.16", "black"]
 
@@ -39,13 +39,13 @@ line-length = 100
 select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-# Il codice degli esempi è identico a quello del report (prompt HumanEval con righe lunghe).
+# The code of the examples is identical to that of the report (HumanEval prompts with long lines).
 "tests/test_report_p0_examples.py" = ["E501"]
 "tests/test_report_p0bis_examples.py" = ["E501"]
 "tests/test_report_p1_examples.py" = ["E501"]
 
 [tool.ruff.lint.pyupgrade]
-# Python 3.9: niente `X | Y` nei tipi valutati a runtime.
+# Python 3.9: no `X | Y` in types evaluated at runtime.
 keep-runtime-typing = true
 
 [tool.mypy]
