@@ -88,7 +88,7 @@ def _functions(code: str) -> dict[str, Callable[..., Any]]:
         The global names defined by the code.
     """
     env: dict[str, Any] = {}
-    exec(compile(code, "<attacked>", "exec"), env)  # noqa: S102 - codice di esempio del test
+    exec(compile(code, "<attacked>", "exec"), env)  # noqa: S102 - example code of the test
     return env
 
 

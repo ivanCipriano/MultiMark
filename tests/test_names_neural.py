@@ -430,7 +430,7 @@ def test_config() -> None:
 @pytest.mark.skipif(
     not os.environ.get("MULTIMARK_NEURAL_MODEL"), reason="MULTIMARK_NEURAL_MODEL not set"
 )
-def test_real_model_on_twenty_fixture_functions() -> None:  # pragma: no cover - GPU/modello
+def test_real_model_on_twenty_fixture_functions() -> None:  # pragma: no cover - GPU/model
     """Checks the real model on the 20 functions of the fixture ``tiny``.
 
     The candidates are valid and the same on a second proposer (greedy decoding). The quality (how
