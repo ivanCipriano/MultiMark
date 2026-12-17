@@ -1,12 +1,18 @@
-"""Frammenti sintetici per i test di proprietà e l'autovalidazione (PIPELINE_metodo.md §2 P1
-passo 6, §4.4 punto 1).
+"""Synthetic snippets for the property tests and the self-validation.
 
-``generate(seed, n_statements)`` costruisce in modo deterministico un modulo con una o più
-funzioni che contengono siti di tutti i canali (1–14) e variabili del canale dei nomi, scritti a
-caso nelle due forme. Con ``name_compares=True`` (opzione ``canonical.same_kind``, [v1.3.2]) ci sono
-anche confronti fra due variabili (``a < b``, ``a == b``); senza, i frammenti sono quelli di
-sempre. I frammenti sono codice valido ma non pensato per essere eseguito (i test con
-esecuzione usano frammenti scritti a mano, ``tests/test_channels_exec.py``).
+Reference: §2, phase P1 step 6, and §4.4 point 1 of ``PIPELINE_metodo.md`` (the specification
+of the method).
+
+``generate(seed, n_statements)`` builds, deterministically, a module with one or more functions
+that contain sites of all the channels (1–14) and variables of the names channel, written at
+random in the two forms. With ``name_compares=True`` (option ``canonical.same_kind``, version
+1.3.2 of the specification) there are also comparisons between two variables (``a < b``,
+``a == b``); without it, the snippets are the usual ones. The snippets are valid code but are
+not meant to be run (the tests that run code use hand-written snippets,
+``tests/test_channels_exec.py``).
+
+Attributes:
+    WORDS: Words used to build the names of the variables.
 """
 
 from __future__ import annotations
@@ -21,9 +27,18 @@ WORDS = (
 
 
 def _fresh(rng: random.Random, used: set[str]) -> str:
-    """Nome nuovo di due parole, in snake_case o camelCase, con forma normalizzata mai usata
-    (due nomi come ``word_row`` e ``wordRow`` nella stessa funzione impedirebbero la rinomina di
-    stile di V1)."""
+    """Returns a new two-word name, in snake_case or camelCase.
+
+    Its normalized form is never reused: two names such as ``word_row`` and ``wordRow`` in the
+    same function would prevent the style renaming of V1.
+
+    Args:
+        rng: Random generator.
+        used: Normalized forms already used; the new one is added.
+
+    Returns:
+        The new name.
+    """
     while True:
         a, b = rng.sample(WORDS, 2)
         name = f"{a}_{b}" if rng.random() < 0.6 else f"{a}{b.capitalize()}"
@@ -36,9 +51,19 @@ def _fresh(rng: random.Random, used: set[str]) -> str:
 def _statement(
     kind: int, rng: random.Random, used: set[str], ind: str, bound: Optional[list[str]] = None
 ) -> list[str]:
-    """Righe di un'istruzione che contiene un sito del canale ``kind`` (1–14, 0 = solo nome, 15 =
-    confronto fra due variabili già legate in ``bound``). La variabile nuova si aggiunge a
-    ``bound``."""
+    """Returns the lines of a statement that contains a site of a channel.
+
+    Args:
+        kind: Channel of the site (1–14), 0 for a name site only, 15 for a comparison between two
+            variables already bound in ``bound``.
+        rng: Random generator; it also picks the form.
+        used: Normalized forms already used.
+        ind: Indentation of the statement.
+        bound: Variables already bound, or ``None``; the new variable is added to it.
+
+    Returns:
+        The lines of the statement.
+    """
     v = _fresh(rng, used)
     if bound is not None:
         if kind == 15:
@@ -48,7 +73,7 @@ def _statement(
             bound.append(v)
             return [f"{ind}{v} = {a} {op} {b}"]
         bound.append(v)
-    f = rng.random() < 0.5  # forma
+    f = rng.random() < 0.5
     if kind == 1:
         upd = f"{v} = {v} + 1" if f else f"{v} += 2"
         return [f"{ind}{v} = n", f"{ind}{upd}"]
@@ -81,15 +106,27 @@ def _statement(
         return [f"{ind}if n and flag:", f"{ind}    {v} = 1"]
     if kind == 13:
         return [f"{ind}{v} = n * n" if f else f"{ind}{v} = n ** 2"]
-    return [f"{ind}{v} = n"]  # 0: solo un sito dei nomi
+    return [f"{ind}{v} = n"]
 
 
 def generate(
     seed: int, n_statements: int = 30, n_functions: int = 1, name_compares: bool = False
 ) -> str:
-    """Modulo con ``n_functions`` funzioni di circa ``n_statements`` istruzioni ciascuna; ogni
-    funzione apre con un ``else_return`` in forma 1 o finisce con uno in forma 0, e chiude con un
-    ``return_none``. ``name_compares``: aggiunge i confronti fra due variabili (vedi sopra)."""
+    """Generates a module of synthetic snippets.
+
+    Each function opens with an ``else_return`` in form 1 or ends with one in form 0, and closes
+    with a ``return_none``.
+
+    Args:
+        seed: Seed of the random generator.
+        n_statements: Approximate number of statements per function.
+        n_functions: Number of functions.
+        name_compares: Whether to add comparisons between two variables (see the module
+            docstring).
+
+    Returns:
+        The source of the module, ending with a newline.
+    """
     rng = random.Random(seed)
     used: set[str] = set()
     out: list[str] = []

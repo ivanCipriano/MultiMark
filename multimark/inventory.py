@@ -1,30 +1,36 @@
-"""Inventario dei siti (PIPELINE_metodo.md §2 P0, §6.1).
+"""Inventory of the sites (§2, phase P0, and §6.1 of ``PIPELINE_metodo.md``).
 
-Per campione (``inventory_code``):
+``PIPELINE_metodo.md`` is the specification of the method. Per sample (``inventory_code``):
 
-- ``n_sites_<canale>`` per ciascuno dei 14 canali strutturali (0 per i canali non attivi:
-  ``channels="mcss8"`` legge solo 1–8, ``"extended"`` 1–14);
-- ``n_sites_structural``: somma dei canali;
-- ``n_vars``: siti del canale dei nomi secondo la regola di §3.6.1;
-- ``n_vars_module``: quanti di ``n_vars`` sono variabili di modulo (0 con ``module_level=False``;
-  serve alla decisione O di §7);
-- ``n_sites_total = n_sites_structural + n_vars`` (un bit per variabile, come la V2 della base:
-  è la ``N`` di §3.9 confrontata con ``B = 32``; confermato da Ivan il 13 novembre 2026); con
-  ``bits_per_name = 2`` ([v1.3.2], MD27) ``n_sites_structural + 2·n_vars``;
-- ``n_bits_v1 = n_sites_structural + 2·n_vars``: capacità con il canale dei nomi V1 di ``mcss``
-  (2 bit per variabile). Le variabili sono quelle delle opzioni dell'inventario: per il profilo
-  ``mcss`` completo si lancia con ``--canonical paper --include-params``;
-- ``n_functions``: unità di funzione di §3.2 (funzioni più esterne, ``MODULE`` escluso);
-- ``n_duplicate_fids``: numero di ``fid`` distinti condivisi da almeno due funzioni del campione
-  (i loro siti condividono le chiavi ``(fid, canale, rango)``, vedi ``sites.py``);
-- ``loc``: righe di codice come ``bench.lang.line_counter`` (una riga conta se contiene un token
-  che non è un commento; le stringhe su più righe contano per tutte le righe; docstring escluse).
+- ``n_sites_<channel>`` for each of the 14 structural channels (0 for the channels that are not
+  active: ``channels="mcss8"`` reads only 1–8, ``"extended"`` 1–14);
+- ``n_sites_structural``: sum over the channels;
+- ``n_vars``: sites of the names channel according to the rule of §3.6.1;
+- ``n_vars_module``: how many of ``n_vars`` are module variables (0 with
+  ``module_level=False``; used for decision O of §7);
+- ``n_sites_total = n_sites_structural + n_vars`` (one bit per variable, as V2 of the base
+  configuration: it is the ``N`` of §3.9 compared with ``B = 32``; confirmed by Ivan on 13
+  November 2026); with ``bits_per_name = 2`` (version 1.3.2; deviation MD27 from the MCSS
+  paper, listed in ``docs/mcss_deviations.md``) ``n_sites_structural + 2·n_vars``;
+- ``n_bits_v1 = n_sites_structural + 2·n_vars``: capacity with the names channel V1 of
+  ``mcss`` (2 bits per variable). The variables are those of the options of the inventory: for
+  the full ``mcss`` profile it is run with ``--canonical paper --include-params``;
+- ``n_functions``: function units of §3.2 (outermost functions, ``MODULE`` excluded);
+- ``n_duplicate_fids``: number of distinct ``fid`` shared by at least two functions of the
+  sample (their sites share the keys ``(fid, channel, rank)``, see ``sites.py``);
+- ``loc``: lines of code as in ``bench.lang.line_counter`` of the benchmark (a line counts if
+  it contains a token that is not a comment; multi-line strings count for all their lines;
+  docstrings excluded).
 
-Per dataset (``summarize``): media, mediana, P25, P75 (interpolazione lineare, come il default di
-``numpy.percentile``) e frazione di campioni con ``n_sites_total ≥ 32``, ``≥ 20``, ``≥ 13``;
-frazione di campioni con almeno un ``fid`` duplicato; canale più frequente (per numero totale di
-siti). I campioni che non si analizzano sono contati a parte (``n_parse_errors``) e non entrano
-nelle statistiche.
+Per dataset (``summarize``): mean, median, P25, P75 (linear interpolation, as the default of
+``numpy.percentile``) and fraction of samples with ``n_sites_total ≥ 32``, ``≥ 20``, ``≥ 13``;
+fraction of samples with at least one duplicate ``fid``; most frequent channel (by total
+number of sites). The samples that do not parse are counted apart (``n_parse_errors``) and do
+not enter the statistics.
+
+Attributes:
+    THRESHOLDS: Thresholds of ``n_sites_total`` in the summary.
+    STAT_COLUMNS: Columns of the rows summarized with mean, median and quartiles.
 """
 
 from __future__ import annotations
@@ -68,6 +74,14 @@ _NON_CODE_TOKENS = frozenset(
 
 
 def _docstring_rows(tree: ast.Module) -> set:
+    """Collects the lines occupied by docstrings.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The line numbers of the docstrings of the module, its classes and its functions.
+    """
     rows: set = set()
     for node in iter_preorder(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -84,7 +98,15 @@ def _docstring_rows(tree: ast.Module) -> set:
 
 
 def count_loc(code: str, tree: Optional[ast.Module] = None) -> int:
-    """Righe di codice (vedi docstring del modulo)."""
+    """Counts the lines of code (see the module docstring).
+
+    Args:
+        code: Python source code.
+        tree: Its module tree, parsed again if ``None``.
+
+    Returns:
+        The number of lines with a token that is not a comment, docstrings excluded.
+    """
     tree = tree if tree is not None else ast.parse(code)
     rows: set = set()
     for tok in tokenize.generate_tokens(io.StringIO(code).readline):
@@ -108,15 +130,35 @@ def inventory_code(
     same_kind: str = "off",
     natural_forms: str = "off",
 ) -> dict[str, Any]:
-    """Riga dell'inventario per un campione. ``parse_ok=False`` se ``ast.parse`` fallisce.
+    """Builds the inventory row of a sample.
 
-    ``linking`` e ``name_variant`` servono solo alle condizioni che ne dipendono (MD23 per
-    ``list_comp`` con ``linking=positional``; MD20 per i nomi con V1/V1b): per contare i siti di
-    ``mcss`` si passano ``linking="positional"`` e ``name_variant="V1"``. ``bits_per_name``
-    (``names.bits_per_name``, MD27) entra solo in ``n_sites_total``; ``same_kind``
-    (``canonical.same_kind``, MD28) aggiunge i confronti fra due ``Name`` ai canali 2 e 3;
-    ``natural_forms`` (``canonical.natural_forms``, MD29) toglie i siti con un operando costante
-    (canali 2, 3, 6) e, con ``const_left_zero``, quelli di ``range_zero`` e ``slice_lower``."""
+    ``linking`` and ``name_variant`` are used only by the conditions that depend on them (MD23 for
+    ``list_comp`` with ``linking=positional``; MD20 for the names with V1/V1b): to count the sites
+    of ``mcss`` one passes ``linking="positional"`` and ``name_variant="V1"``.
+
+    Args:
+        code: Python source code.
+        canonical: Value of ``canonical``.
+        guards: Whether the semantic conditions apply.
+        include_params: Whether parameters are name sites.
+        module_level: Whether module variables are name sites.
+        channels: Channel set.
+        single_letter: Value of ``names.single_letter``.
+        linking: Value of ``linking``.
+        name_variant: Variant of the names channel.
+        bits_per_name: ``names.bits_per_name`` (MD27); it enters only ``n_sites_total``.
+        same_kind: ``canonical.same_kind`` (MD28); it adds the comparisons between two names to
+            channels 2 and 3.
+        natural_forms: ``canonical.natural_forms`` (MD29); it removes the sites with a constant
+            operand (channels 2, 3, 6) and, with ``const_left_zero``, those of ``range_zero`` and
+            ``slice_lower``.
+
+    Returns:
+        The row; ``parse_ok=False`` with ``error`` if ``ast.parse`` fails.
+
+    Raises:
+        ValueError: If ``bits_per_name`` or another option is not allowed.
+    """
     if bits_per_name not in BITS_PER_NAME:
         raise ValueError(f"bits_per_name must be one of {BITS_PER_NAME}: {bits_per_name}")
     try:
@@ -157,7 +199,15 @@ def inventory_code(
 
 
 def quantile(values: Sequence[float], q: float) -> float:
-    """Quantile con interpolazione lineare (default di ``numpy.percentile``)."""
+    """Computes a quantile with linear interpolation (the default of ``numpy.percentile``).
+
+    Args:
+        values: The values.
+        q: Quantile, between 0 and 1.
+
+    Returns:
+        The quantile; NaN with no values.
+    """
     if not values:
         return math.nan
     data = sorted(values)
@@ -168,7 +218,16 @@ def quantile(values: Sequence[float], q: float) -> float:
 
 
 def summarize(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    """Riepilogo per dataset (vedi docstring del modulo)."""
+    """Summarizes the rows of a dataset (see the module docstring).
+
+    Args:
+        rows: Rows of ``inventory_code``.
+
+    Returns:
+        The summary: counts, statistics per column, fractions above the thresholds and with
+        duplicate ``fid``, sites per channel and the most frequent channels (``None`` with no
+        site).
+    """
     all_rows = list(rows)
     ok = [r for r in all_rows if r.get("parse_ok")]
     out: dict[str, Any] = {
@@ -211,7 +270,15 @@ def summarize(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 
 def format_summary(summary: dict[str, Any], label: str = "") -> str:
-    """Testo del riepilogo (per ``docs/milestone_logs/P0_inventory.txt``)."""
+    """Writes a summary as text (for ``docs/milestone_logs/P0_inventory.txt``).
+
+    Args:
+        summary: Output of ``summarize``.
+        label: Label added to the title.
+
+    Returns:
+        The text, ending with a newline.
+    """
     lines: list[str] = []
     title = f"Inventory {label}".strip()
     lines.append(title)
