@@ -25,6 +25,26 @@ CodeNet programs) with a fixed key, message and registry seed (not a key in real
 
 To regenerate the expected outputs (only on the ``p8`` library, never to make a test pass):
 ``python -m tests.equivalence.cases --write``.
+
+Attributes:
+    FIXTURES: Directory of the files of the equivalence tests.
+    PROGRAMS: The ten input programs, one JSON object per line.
+    EXPECTED: Expected outputs, produced on the ``p8`` library.
+    KEY: Watermark key, fixed and used only by these tests.
+    MESSAGE: The 24-bit message; the P8 cases of length m use its last m digits.
+    REGISTRY_SEED: Seed of the decoys of the registry.
+    MCSS_MAIN: Native hyperparameters (fields of ``Config``) of the P6 ``mcss`` main
+        configuration, as the wm-bench adapter builds them with library ``b2b6c18``:
+        ``message_bits`` = 24 and ``registry_seed`` = the global seed.
+    MULTIMARK_BASE: Native hyperparameters of the ``multimark`` base of P6, built in the same way.
+    B_CHANGES: Changes of the frozen configuration B (prudent) with respect to the base.
+    D_CHANGES: Changes of the frozen configuration D (high capacity) with respect to the base.
+    P6_CONFIGS: ``label -> (method, native hyperparameters)`` of the three P6 configurations; the
+        method is the name used by ``detect`` for the decoys of the registry.
+    P8_LENGTHS: ``m -> (parity_bits, code matrix)`` of the P8 lengths; ``parity_bits`` ``None``
+        means ``4t`` (as in P6) and the field is left out of ``Config``.
+    P8_CHANGES: The four P8 configurations of each length (wm-bench ``P8_CONFIGS``), as changes of
+        the fields of ``Config`` with respect to the base.
 """
 
 from __future__ import annotations
@@ -45,12 +65,10 @@ FIXTURES = Path(__file__).parent / "fixtures"
 PROGRAMS = FIXTURES / "programs.jsonl"
 EXPECTED = FIXTURES / "expected_p8.json"
 
-KEY = 0x5A17C0DE2026BEEF  # fixed, only for these tests
-MESSAGE = "101100111000111100001010"  # 24 bits
+KEY = 0x5A17C0DE2026BEEF
+MESSAGE = "101100111000111100001010"
 REGISTRY_SEED = 2026
 
-# Native hyperparameters of the P6 configurations (fields of ``Config``), as the wm-bench adapter
-# builds them with library b2b6c18: ``message_bits`` = 24 and ``registry_seed`` = global seed.
 MCSS_MAIN: dict[str, Any] = {
     "t": 2,
     "linking": "positional",
@@ -89,7 +107,6 @@ MULTIMARK_BASE: dict[str, Any] = {
     "message_bits": 24,
     "registry_seed": REGISTRY_SEED,
 }
-# Changes of the frozen MultiMark configurations with respect to the base.
 B_CHANGES: dict[str, Any] = {"names_bits_per_name": 2}
 D_CHANGES: dict[str, Any] = {
     "names_bits_per_name": 2,
@@ -97,14 +114,12 @@ D_CHANGES: dict[str, Any] = {
     "canonical_same_kind": "binding_order",
     "names_include_params": True,
 }
-# label -> (method name used by detect for the registry decoys, native hyperparameters)
 P6_CONFIGS: dict[str, tuple[str, dict[str, Any]]] = {
     "mcss_main": ("mcss", MCSS_MAIN),
     "multimark_B": ("multimark", {**MULTIMARK_BASE, **B_CHANGES}),
     "multimark_D": ("multimark", {**MULTIMARK_BASE, **D_CHANGES}),
 }
 
-# P8: m -> (parity_bits, code matrix); parity_bits None = 4t (as in P6), left out of Config.
 P8_LENGTHS: dict[int, tuple[Optional[int], str]] = {
     4: (2, "maxdist"),
     8: (4, "maxdist"),
@@ -113,7 +128,6 @@ P8_LENGTHS: dict[int, tuple[Optional[int], str]] = {
     20: (None, "dmin4"),
     24: (None, "dmin4"),
 }
-# P8 configurations of each length (wm-bench ``P8_CONFIGS``, as fields of ``Config``).
 P8_CHANGES: dict[str, dict[str, Any]] = {
     "B_names": B_CHANGES,
     "B_nonames": {"names_variant": "V0"},
@@ -123,10 +137,14 @@ P8_CHANGES: dict[str, dict[str, Any]] = {
 
 
 def p8_configs() -> dict[str, tuple[str, dict[str, Any], str]]:
-    """``label -> (method, native hyperparameters, message)`` of the P8 configurations.
+    """Returns the 24 P8 configurations.
 
     The message of length m is the last m digits of the 24-bit message, as in wm-bench (value
     modulo 2**m). The detect method is ``multimark`` for every length, as in the P8 shim.
+
+    Returns:
+        ``label -> (method, native hyperparameters, message)``, with labels
+        ``m<m>_<configuration>``.
     """
     out: dict[str, tuple[str, dict[str, Any], str]] = {}
     for m, (parity_bits, matrix) in P8_LENGTHS.items():
@@ -138,28 +156,54 @@ def p8_configs() -> dict[str, tuple[str, dict[str, Any], str]]:
     return out
 
 
-# --------------------------------------------------------------------------- helpers
 def plain(value: Any) -> Any:
-    """JSON form (tuples become lists, sorted keys) without ``library_version``."""
+    """Returns the JSON form of a value, without ``library_version``.
+
+    Args:
+        value: Value to convert; for a dictionary the key ``library_version`` is dropped.
+
+    Returns:
+        The value after a JSON round trip with sorted keys (tuples become lists).
+    """
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if k != "library_version"}
     return json.loads(json.dumps(value, sort_keys=True))
 
 
 def _random_digest() -> str:
-    """SHA-256 of the state of the global ``random`` generator."""
+    """Returns the SHA-256 of the state of the global ``random`` generator."""
     return hashlib.sha256(repr(random.getstate()).encode("ascii")).hexdigest()
 
 
 def guarded(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> tuple[Any, bool]:
-    """Calls ``fn`` and tells whether the global ``random`` generator was left untouched."""
+    """Calls a function and tells whether it left the global ``random`` generator untouched.
+
+    Args:
+        fn: Function to call.
+        *args: Positional arguments of ``fn``.
+        **kwargs: Keyword arguments of ``fn``.
+
+    Returns:
+        The result of ``fn`` and ``True`` if the state of the global generator is the same as before
+        the call.
+    """
     before = _random_digest()
     result = fn(*args, **kwargs)
     return result, _random_digest() == before
 
 
 def outcome(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Result of ``fn`` in JSON form, or the type and message of the exception it raises."""
+    """Returns the result of a function in JSON form, or the exception it raises.
+
+    Args:
+        fn: Function to call.
+        *args: Positional arguments of ``fn``.
+        **kwargs: Keyword arguments of ``fn``.
+
+    Returns:
+        ``{"value": ...}`` with the result in JSON form, or
+        ``{"error": ..., "message": ...}`` with the type and the message of the exception.
+    """
     try:
         return {"value": plain(fn(*args, **kwargs))}
     except Exception as exc:  # noqa: BLE001 - the exception itself is the expected output
@@ -167,15 +211,41 @@ def outcome(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]
 
 
 def _asdict(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Fields of the dataclass returned by ``fn`` (a configuration or a result)."""
+    """Returns the fields of the dataclass returned by a function (a configuration or a result).
+
+    Args:
+        fn: Function that returns a dataclass instance.
+        *args: Positional arguments of ``fn``.
+        **kwargs: Keyword arguments of ``fn``.
+
+    Returns:
+        The fields as a dictionary.
+    """
     return dataclasses.asdict(fn(*args, **kwargs))
 
 
 def load_programs() -> list:
+    """Returns the ten input programs, in the order of ``PROGRAMS``.
+
+    Returns:
+        The rows of ``PROGRAMS``, with ``program_id`` and ``code``.
+    """
     return [json.loads(line) for line in PROGRAMS.read_text(encoding="utf-8").splitlines()]
 
 
 def _detect_view(code: str, message: str, cfg: Config, method: str) -> dict[str, Any]:
+    """Runs ``detect`` and returns the fields compared by the tests.
+
+    Args:
+        code: Code to check.
+        message: Expected message.
+        cfg: Configuration of the library.
+        method: Method name used for the decoys of the registry.
+
+    Returns:
+        Status, score, reason, decoded message, native decision and extra fields of the detection,
+        and whether the global ``random`` generator was left untouched.
+    """
     d, untouched = guarded(
         detect, code, message, KEY, cfg, registry_seed=REGISTRY_SEED, method=method
     )
@@ -191,7 +261,18 @@ def _detect_view(code: str, message: str, cfg: Config, method: str) -> dict[str,
 
 
 def run_case(method: str, native: dict[str, Any], message: str, code: str) -> dict[str, Any]:
-    """Embedding, then detection on the marked and on the original code."""
+    """Runs one case: embedding, then detection on the marked and on the original code.
+
+    Args:
+        method: Method name used for the decoys of the registry.
+        native: Native hyperparameters (fields of ``Config``).
+        message: Message to embed.
+        code: Original code.
+
+    Returns:
+        The outputs of the embedding (code, status, reason, extra fields) and of the two detections,
+        each with whether the global ``random`` generator was left untouched.
+    """
     cfg = Config(**native)
     e, untouched = guarded(embed, code, message, KEY, cfg)
     return {
@@ -207,9 +288,12 @@ def run_case(method: str, native: dict[str, Any], message: str, code: str) -> di
     }
 
 
-# --------------------------------------------------------------------------- groups
 def compute_p6() -> dict[str, Any]:
-    """Cases of the three P6 configurations on the ten programs."""
+    """Computes the cases of the three P6 configurations on the ten programs.
+
+    Returns:
+        ``"<label>|<program_id>" -> case``, in JSON form.
+    """
     cases: dict[str, Any] = {}
     for prog in load_programs():
         for label, (method, native) in P6_CONFIGS.items():
@@ -219,7 +303,11 @@ def compute_p6() -> dict[str, Any]:
 
 
 def compute_p8_cases() -> dict[str, Any]:
-    """Cases of the 24 P8 configurations on the ten programs."""
+    """Computes the cases of the 24 P8 configurations on the ten programs.
+
+    Returns:
+        ``"<label>|<program_id>" -> case``, in JSON form.
+    """
     cases: dict[str, Any] = {}
     for prog in load_programs():
         for label, (method, native, message) in p8_configs().items():
@@ -228,7 +316,15 @@ def compute_p8_cases() -> dict[str, Any]:
 
 
 def compute_codec() -> dict[str, Any]:
-    """Matrices, encoding and erasure decoding for every matrix, ``t`` and P8 length."""
+    """Computes matrices, encoding and erasure decoding for every matrix, ``t`` and P8 length.
+
+    For every P8 length the codeword of the message is decoded with: no erasure, one erased bit
+    at each position, the first two bits erased, all bits erased, one flipped bit (inconsistent or
+    wrong message) and a wrong length.
+
+    Returns:
+        The outcome (value or error) of every call, in JSON form.
+    """
     from multimark.codec import ALL_MATRICES, ERASURE, decode_erasures, encode, matrix_digest
     from multimark.config import T_VALUES
 
@@ -246,8 +342,6 @@ def compute_codec() -> dict[str, Any]:
         cw = res.get("value")
         if cw is None:
             continue
-        # no erasure, one erased bit at each position, the first two bits erased, all erased,
-        # one flipped bit (inconsistent or wrong message) and a wrong length
         tallies: dict[str, list] = {"none": list(cw)}
         for i in range(len(cw)):
             tallies[f"erase{i}"] = [ERASURE if j == i else v for j, v in enumerate(cw)]
@@ -263,7 +357,14 @@ def compute_codec() -> dict[str, Any]:
 
 
 def compute_errors() -> dict[str, Any]:
-    """Type and message of the errors raised by invalid inputs."""
+    """Computes the type and message of the errors raised by invalid inputs.
+
+    The inputs are invalid fields of ``Config``, invalid code or messages for ``embed`` and
+    ``detect``, and invalid bits for ``encode`` and ``decode_erasures``.
+
+    Returns:
+        The outcome (value or error) of every call, in JSON form.
+    """
     from multimark.codec import decode_erasures, encode
 
     base = dict(MULTIMARK_BASE)
@@ -313,7 +414,7 @@ def compute_errors() -> dict[str, Any]:
 
 
 def compute_profiles() -> dict[str, Any]:
-    """All the fields of the two profiles of the library."""
+    """Returns all the fields of the two profiles of the library, in JSON form."""
     from multimark.config import mcss_profile, multimark_base
 
     return plain(
@@ -325,6 +426,11 @@ def compute_profiles() -> dict[str, Any]:
 
 
 def compute() -> dict[str, Any]:
+    """Computes all the expected outputs.
+
+    Returns:
+        The ``p6`` cases, and the ``p8`` cases, codec, errors and profiles.
+    """
     return {
         "p6": compute_p6(),
         "p8": {
@@ -337,6 +443,7 @@ def compute() -> dict[str, Any]:
 
 
 def load_expected() -> dict[str, Any]:
+    """Returns the expected outputs read from ``EXPECTED``."""
     return json.loads(EXPECTED.read_text(encoding="utf-8"))
 
 

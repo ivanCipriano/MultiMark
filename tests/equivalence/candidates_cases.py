@@ -20,6 +20,12 @@ original programs of ``tests/fixtures/p2_failures.jsonl`` and the snippets of ``
 
 To regenerate the expected outputs (only on the ``p8`` library, never to make a test pass):
 ``python -m tests.equivalence.candidates_cases --write``.
+
+Attributes:
+    HERE: Directory of this module.
+    FIXTURES: Directory of the files of the equivalence tests.
+    TEST_FIXTURES: Directory of the files of the other tests (``tests/fixtures``).
+    EXPECTED: Expected outputs, produced on the ``p8`` library.
 """
 
 from __future__ import annotations
@@ -50,7 +56,15 @@ EXPECTED = FIXTURES / "expected_candidates.json"
 
 
 def plain(value: Any) -> Any:
-    """JSON form: sets become sorted lists, tuples become lists."""
+    """Returns the JSON form of a value.
+
+    Args:
+        value: Value to convert.
+
+    Returns:
+        The value with sets turned into sorted lists, tuples into lists and dictionary keys into
+        strings, recursively.
+    """
     if isinstance(value, (set, frozenset)):
         return sorted(plain(v) for v in value)
     if isinstance(value, dict):
@@ -61,11 +75,25 @@ def plain(value: Any) -> Any:
 
 
 def _jsonl(path: Path, field: str) -> list:
+    """Returns one field of every row of a JSON Lines file.
+
+    Args:
+        path: The file.
+        field: Name of the field.
+
+    Returns:
+        The values of the field, in the order of the rows.
+    """
     return [json.loads(line)[field] for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def load_inputs() -> dict[str, str]:
-    """``name -> code`` of every input, in a fixed order."""
+    """Returns every input, in a fixed order.
+
+    Returns:
+        ``name -> code``, with names ``programs/<i>``, ``tiny/<i>``, ``p2/<i>`` (distinct original
+        programs only) and ``cases/<i>``.
+    """
     out: dict[str, str] = {}
     for i, code in enumerate(_jsonl(FIXTURES / "programs.jsonl", "code")):
         out[f"programs/{i:02d}"] = code
@@ -80,8 +108,15 @@ def load_inputs() -> dict[str, str]:
 
 
 def scan_hits(code: str) -> list:
-    """Occurrences in registration order: counter, node type, start and end position, positions
-    (visit order) of the owned nodes."""
+    """Returns the occurrences of ``scan`` in registration order.
+
+    Args:
+        code: Code to scan.
+
+    Returns:
+        One list per occurrence: counter, node type, start and end position, and the positions
+        (visit order) of the owned nodes, sorted.
+    """
     index = AstIndex.from_code(code)
     pos = index.position
     return [
@@ -99,6 +134,12 @@ def scan_hits(code: str) -> list:
 
 
 def compute() -> dict[str, Any]:
+    """Computes all the expected outputs.
+
+    Returns:
+        ``inputs`` (counters, occurrences and sample row of every input) and ``aggregate`` (summary,
+        and ranking and estimate of every variant), in JSON form.
+    """
     inputs = load_inputs()
     per_input: dict[str, Any] = {}
     rows = []
@@ -120,6 +161,7 @@ def compute() -> dict[str, Any]:
 
 
 def load_expected() -> dict[str, Any]:
+    """Returns the expected outputs read from ``EXPECTED``."""
     return json.loads(EXPECTED.read_text(encoding="utf-8"))
 
 
