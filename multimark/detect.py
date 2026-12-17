@@ -1,17 +1,24 @@
-"""Rilevazione (PIPELINE_metodo.md §3.10).
+"""Detection of the watermark (§3.10 of ``PIPELINE_metodo.md``, the specification of the method).
 
-Due modalità sugli stessi voti:
+Two modes on the same votes:
 
-- **confronto con il registro** (1A): per ``N_reg ∈ {1, 16, 1024}`` il candidato del registro
-  (messaggio atteso più ``N_reg - 1`` esche, §3.10.1) con la massima concordanza ``A`` e il
-  punteggio ``-log10 P[Bin(N, 1/2) ≥ A]`` (esatto con ``math.comb``; con pesi non uniformi,
-  approssimazione normale). Punteggio principale: ``N_reg = 1``.
-- **decodifica aperta**: voto a maggioranza per bit (pareggio o nessun voto → cancellazione),
-  decodifica per cancellazioni (§3.8), ``bits_correct`` sui bit del messaggio decisi
-  (decisione L di §7: con decodifica ambigua o incoerente contano i bit decisi dal voto).
+- **comparison with the registry** (1A): for ``N_reg ∈ {1, 16, 1024}``, the candidate of the
+  registry (expected message plus ``N_reg - 1`` decoys, §3.10.1) with the highest agreement
+  ``A`` and the score ``-log10 P[Bin(N, 1/2) ≥ A]`` (exact with ``math.comb``; with non-uniform
+  weights, normal approximation). The main score is the one with ``N_reg = 1``.
+- **open decoding**: majority vote per bit (a tie or no vote gives an erasure), erasure
+  decoding (§3.8), ``bits_correct`` on the decided bits of the message (decision L of §7 of the
+  specification: with an ambiguous or inconsistent decoding, the bits decided by the vote
+  count).
 
-``native_decision`` (diagnostica, §3.10.2): ``multimark`` → ``P · N_reg ≤ 0,01`` con
-``N_reg = 1``; ``mcss`` → decodifica riuscita e uguale al messaggio atteso (§4.2 punto 5).
+``native_decision`` (diagnostics, §3.10.2): for ``multimark``, ``P · N_reg ≤ 0.01`` with
+``N_reg = 1``; for ``mcss``, decoding succeeded and equals the expected message (§4.2 point 5).
+
+Attributes:
+    DETECT_STATUSES: Possible statuses of a detection.
+    REGISTRY_SIZES: Default sizes ``N_reg`` of the registry.
+    EXTRA_FIELDS: Fields of ``extra`` (§3.10.4), all set when there are votes; set to ``None``
+        when there are none.
 """
 
 from __future__ import annotations
@@ -58,7 +65,17 @@ EXTRA_FIELDS: tuple[str, ...] = (
 
 @dataclass
 class DetectResult:
-    """Esito della rilevazione: stato, punteggio principale, ``extra`` di §3.10.4."""
+    """Outcome of a detection.
+
+    Attributes:
+        status: ``OK`` or ``FAILED``.
+        score: Main score (``N_reg = 1``), or ``None``.
+        reason: Reason of a failure (``syntax_error``, ``no_sites``), or ``None``.
+        extra: Fields of §3.10.4; ``skipped_sites`` is always ``None``, since it is known only at
+            embedding time.
+        decoded_message: Message of the open decoding as a string of bits, or ``None``.
+        native_decision: Decision of the method (see the module docstring), or ``None``.
+    """
 
     status: str
     score: Optional[float] = None
@@ -69,11 +86,27 @@ class DetectResult:
 
 
 def bits_str(bits: Sequence[int]) -> str:
+    """Writes bits as a string of ``0`` and ``1``.
+
+    Args:
+        bits: The bits.
+
+    Returns:
+        The string.
+    """
     return "".join(str(b) for b in bits)
 
 
 def binom_tail_log10(n: int, a: int) -> float:
-    """``log10 P[Bin(n, 1/2) ≥ a]`` esatto."""
+    """Computes ``log10 P[Bin(n, 1/2) ≥ a]`` exactly.
+
+    Args:
+        n: Number of votes.
+        a: Agreement.
+
+    Returns:
+        0 for ``a ≤ 0``, minus infinity for ``a > n``.
+    """
     if a <= 0:
         return 0.0
     if a > n:
@@ -83,12 +116,30 @@ def binom_tail_log10(n: int, a: int) -> float:
 
 
 def binom_tail_score(n: int, a: int) -> float:
-    """``-log10(P[Bin(N, 1/2) ≥ A])`` esatto con ``math.comb`` (§3.10.2)."""
+    """Computes the score ``-log10(P[Bin(N, 1/2) ≥ A])`` exactly with ``math.comb`` (§3.10.2).
+
+    Args:
+        n: Number of votes ``N``.
+        a: Agreement ``A``.
+
+    Returns:
+        The score.
+    """
     return -binom_tail_log10(n, a)
 
 
 def normal_tail_score(agreement: float, total: float) -> float:
-    """Pesi non uniformi: ``z = (2A − W)/√W``, ``score = -log10(Φ̄(z))`` (§3.10.2)."""
+    """Computes the score with non-uniform weights (§3.10.2).
+
+    ``z = (2A − W)/√W`` and ``score = -log10(Φ̄(z))``.
+
+    Args:
+        agreement: Weighted agreement ``A``.
+        total: Total weight ``W`` of the votes.
+
+    Returns:
+        The score; 0 for a non-positive total weight, infinity when the tail is 0.
+    """
     if total <= 0:
         return 0.0
     z = (2 * agreement - total) / math.sqrt(total)
@@ -99,8 +150,21 @@ def normal_tail_score(agreement: float, total: float) -> float:
 def registry_decoys(
     registry_seed: int, method: str, k: int, expected: Sequence[int], message_bits: int
 ) -> list[list[int]]:
-    """``k`` esche (§3.10.1): ``derive_seed(seed, "<metodo>-registry", str(j)) % 2**bits`` per
-    ``j = 1..k``; un'esca uguale al messaggio atteso si sostituisce con quella di ``j + 10**6``."""
+    """Returns the decoys of the registry (§3.10.1).
+
+    The decoy ``j`` (``j = 1..k``) is ``derive_seed(seed, "<method>-registry", str(j)) %
+    2**bits``; a decoy equal to the expected message is replaced by the one of ``j + 10**6``.
+
+    Args:
+        registry_seed: Global seed of the benchmark.
+        method: Name of the method (``multimark`` or ``mcss``).
+        k: Number of decoys.
+        expected: Bits of the expected message.
+        message_bits: Number of bits of the message.
+
+    Returns:
+        The decoys as lists of bits, most significant bit first.
+    """
     out: list[list[int]] = []
     exp = list(expected)
     for j in range(1, k + 1):
@@ -116,10 +180,22 @@ def registry_decoys(
 
 
 def _load_weights(cfg: Config) -> Optional[dict[str, float]]:
+    """Loads the weights of the channels for the vote.
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        ``None`` for the simple vote; otherwise the weight of each channel, from the JSON file
+        ``cfg.channel_weights``.
+
+    Raises:
+        NotImplementedError: For ``voting=weighted_erasure``: the specification names a "weighted
+            vote with erasures" without defining it (phase P7.5).
+    """
     if cfg.voting == "simple":
         return None
     if cfg.voting == "weighted_erasure":
-        # TODO(ivan): la pipeline nomina «voto pesato con cancellazioni» senza definirlo (P7.5).
         raise NotImplementedError("voting=weighted_erasure is not defined yet")
     assert cfg.channel_weights is not None
     data = json.loads(Path(cfg.channel_weights).read_text(encoding="utf-8"))
@@ -127,6 +203,15 @@ def _load_weights(cfg: Config) -> Optional[dict[str, float]]:
 
 
 def _agreement(votes: list[Vote], cw: list[int]) -> float:
+    """Computes the weighted agreement between the votes and a codeword.
+
+    Args:
+        votes: The votes.
+        cw: The codeword.
+
+    Returns:
+        The sum of the weights of the votes equal to their bit of ``cw``.
+    """
     return sum(v.weight for v in votes if cw[v.index] == v.value)
 
 
@@ -139,7 +224,28 @@ def detect(
     registry_seed: Optional[int] = None,
     method: str = "multimark",
 ) -> DetectResult:
-    """Rileva il watermark in ``code`` rispetto al messaggio atteso ``expected``."""
+    """Detects the watermark in a code against an expected message.
+
+    Args:
+        code: Python source code.
+        expected: Bits of the expected message, or the string of ``0`` and ``1``.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+        registry_sizes: Sizes ``N_reg`` of the registry; ``1`` is the main score.
+        registry_seed: Global seed for the decoys; ``cfg.registry_seed`` if ``None``.
+        method: Name of the method; it labels the decoys, and ``mcss`` changes
+            ``native_decision``.
+
+    Returns:
+        The outcome: ``FAILED`` with ``syntax_error`` if the code does not parse, with
+        ``no_sites`` if there are no votes; otherwise ``OK`` with all the fields of ``extra``. The
+        best candidate of a registry is the one with the highest agreement, the first one on ties.
+
+    Raises:
+        ValueError: If the expected message is not valid, or if a registry larger than 1 is
+            requested without a seed.
+        NotImplementedError: For ``voting=weighted_erasure``.
+    """
     exp = message_to_bits(expected, cfg.message_bits)
     try:
         index = AstIndex.from_code(code)
@@ -157,7 +263,7 @@ def detect(
         "n_votes": len(votes),
         "n_sites_by_channel": by_channel,
         "n_name_sites": len(layout.names),
-        "skipped_sites": None,  # noto solo all'inserimento
+        "skipped_sites": None,
         "library_version": __version__,
     }
     extra["sites"] = _site_records(layout, votes)
@@ -171,6 +277,7 @@ def detect(
     uniform = weights is None
 
     def score_of(cw: list[int]) -> tuple[float, float]:
+        """Returns the agreement and the score of a codeword."""
         a = _agreement(votes, cw)
         s = binom_tail_score(n, int(round(a))) if uniform else normal_tail_score(a, total_w)
         return a, s
@@ -194,7 +301,6 @@ def detect(
         extra.setdefault(f"score_nreg{size}", None)
         extra.setdefault(f"best_nreg{size}", None)
 
-    # decodifica aperta
     tally = _majority(votes, layout.b)
     decoded, status = decode_erasures(
         tally, cfg.message_bits, cfg.t, cfg.code_matrix, parity_bits=cfg.parity_bits
@@ -228,6 +334,15 @@ def detect(
 
 
 def _majority(votes: list[Vote], b: int) -> list[int]:
+    """Computes the weighted majority vote of each position.
+
+    Args:
+        votes: The votes.
+        b: Codeword length ``B``.
+
+    Returns:
+        For each position, 1 or 0 for the heavier side, ``ERASURE`` on a tie or with no vote.
+    """
     ones = [0.0] * b
     zeros = [0.0] * b
     for v in votes:
@@ -239,9 +354,20 @@ def _majority(votes: list[Vote], b: int) -> list[int]:
 
 
 def _site_records(layout: Any, votes: list[Vote]) -> list[list[Any]]:
-    """``[fid_name, n_params, channel, rank, value_read, vote]`` per voto (§3.10.4); i siti dei
-    nomi non leggibili compaiono con ``value_read`` e ``vote`` ``null``. Con V1 una variabile
-    porta due voti: il secondo ha canale ``names_b1``."""
+    """Lists one record per vote, for ``extra["sites"]`` (§3.10.4).
+
+    Each record is ``[fid_name, n_params, channel, rank, value_read, vote]``. The name sites
+    that cannot be read appear with ``value_read`` and ``vote`` set to ``None``. With V1 (and
+    with V2 at 2 bits per name) a variable carries two votes: the second has channel
+    ``names_b1``.
+
+    Args:
+        layout: Layout of the code.
+        votes: Votes of the code.
+
+    Returns:
+        The records, in the order of the slots.
+    """
     by_slot: dict[int, list[Vote]] = {}
     for v in votes:
         by_slot.setdefault(id(v.slot), []).append(v)

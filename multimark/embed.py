@@ -1,27 +1,34 @@
-"""Inserimento (PIPELINE_metodo.md §3.9).
+"""Embedding of the watermark (§3.9 of ``PIPELINE_metodo.md``, the specification of the method).
 
-Passi:
+Steps:
 
-1. lettura (``ast``) del codice: siti strutturali, variabili sito, disposizione dei bit
-   (``layout.build_layout``); ``N`` = voti potenziali;
-2. **nomi**: per ogni variabile, il nome che porta i bit richiesti (V2: il bit di
-   ``prf_bit(K, "name", norm(n))``, o i 2 bit di ``names.name_bits`` con
-   ``names.bits_per_name = 2``, MD27; V1/V1b: lo stile; V2b: candidato con ``cw[phi] == bit``); la
-   rinomina si scrive con LibCST (``ScopeProvider``). Con ``names.suffix_by_type = on`` (MD30)
-   i candidati si filtrano con il tipo dedotto (``names.filter_by_type``); se nessuno ha i bit
-   giusti si usa l'elenco completo senza ``the_``, contato in ``n_names_type_fallback``. Con
-   ``names.proposer = neural`` (MD31) i candidati sono i 16 nomi del modello; se nessuno ha i bit
-   giusti, per quel nome si usano i candidati statici, contato in ``n_names_neural_fallback``;
-3. **siti strutturali**, sul codice già rinominato (con ``canonical="paper"`` la forma canonica
-   dipende dai nomi): forma ``cw[phi(s)] XOR mask(s)``, scritta con LibCST;
-4. rilettura completa (§3.3.3): un sito strutturale con valore diverso da quello richiesto si
-   annulla (resta nella forma originale) e si conta in ``skipped_sites``; una variabile che non
-   rilegge il nome scelto si lascia col nome originale. Si riparte dal codice originale con le
-   esclusioni, fino a ``MAX_ATTEMPTS`` volte; se la rilettura non torna, ``FAILED`` con motivo
-   ``rewrite_mismatch``.
+1. reading (``ast``) of the code: structural sites, variables that are sites, layout of the
+   bits (``layout.build_layout``); ``N`` = potential votes;
+2. **names**: for each variable, the name that carries the requested bits (V2: the bit of
+   ``prf_bit(K, "name", norm(n))``, or the 2 bits of ``names.name_bits`` with
+   ``names.bits_per_name = 2``, deviation MD27 from the MCSS paper, listed in
+   ``docs/mcss_deviations.md``; V1/V1b: the style; V2b: a candidate with ``cw[phi] == bit``);
+   the renaming is written with LibCST (``ScopeProvider``). With ``names.suffix_by_type = on``
+   (MD30) the candidates are filtered with the deduced type (``names.filter_by_type``); if none
+   has the right bits, the full list without ``the_`` is used, counted in
+   ``n_names_type_fallback``. With ``names.proposer = neural`` (MD31) the candidates are the 16
+   names of the model; if none has the right bits, the static candidates are used for that
+   name, counted in ``n_names_neural_fallback``;
+3. **structural sites**, on the already renamed code (with ``canonical="paper"`` the canonical
+   form depends on the names): form ``cw[phi(s)] XOR mask(s)``, written with LibCST;
+4. full re-reading (§3.3.3): a structural site whose value differs from the requested one is
+   undone (it stays in its original form) and counted in ``skipped_sites``; a variable that
+   does not read back the chosen name keeps its original name. The embedding starts again from
+   the original code with these exclusions, up to ``MAX_ATTEMPTS`` times; if the re-reading
+   still does not match, ``FAILED`` with reason ``rewrite_mismatch``.
 
-Stati (§3.9): ``OK`` se ``N ≥ B``; ``PARTIAL`` se ``0 < N < B``; ``FAILED`` se ``N = 0``
-(``no_sites``), errore di sintassi (``syntax_error``), ``rewrite_mismatch`` o eccezione.
+Statuses (§3.9): ``OK`` if ``N ≥ B``; ``PARTIAL`` if ``0 < N < B``; ``FAILED`` if ``N = 0``
+(``no_sites``), on a syntax error (``syntax_error``), on ``rewrite_mismatch`` or on an
+exception.
+
+Attributes:
+    EMBED_STATUSES: Possible statuses of an embedding.
+    MAX_ATTEMPTS: Largest number of attempts of writing and re-reading.
 """
 
 from __future__ import annotations
@@ -70,7 +77,16 @@ MAX_ATTEMPTS = 4
 
 @dataclass
 class EmbedResult:
-    """Esito dell'inserimento: codice marcato, stato, motivo del fallimento, campi di ``extra``."""
+    """Outcome of an embedding.
+
+    Attributes:
+        code: Marked code; the original code when the status is ``FAILED``.
+        status: ``OK``, ``PARTIAL`` or ``FAILED``.
+        reason: Reason of a failure (``no_sites``, ``syntax_error``, ``rewrite_mismatch``), or
+            ``None``.
+        extra: Fields of ``extra`` for the benchmark: site counts, codeword length, library
+            version, and the counters of skipped sites and names.
+    """
 
     code: str
     status: str
@@ -79,7 +95,18 @@ class EmbedResult:
 
 
 def message_to_bits(message: Union[str, Sequence[int]], n: int) -> list[int]:
-    """Messaggio come lista di bit; accetta anche la stringa di ``0``/``1`` del benchmark."""
+    """Converts a message into a list of bits.
+
+    Args:
+        message: Bits, or the string of ``0`` and ``1`` used by the benchmark.
+        n: Expected number of bits.
+
+    Returns:
+        The bits as integers.
+
+    Raises:
+        ValueError: If the message does not have ``n`` bits, or a value is not 0 or 1.
+    """
     bits = [int(c) for c in message] if isinstance(message, str) else [int(b) for b in message]
     if len(bits) != n or any(b not in (0, 1) for b in bits):
         raise ValueError(f"message must be {n} bits of 0/1")
@@ -87,8 +114,16 @@ def message_to_bits(message: Union[str, Sequence[int]], n: int) -> list[int]:
 
 
 def default_proposer(cfg: Config) -> Proposer:
-    """Proponente di ``names.proposer``: ``static`` o ``neural`` (MD31, modello di base caricato una
-    volta per processo; il benchmark può passare il suo ``NeuralProposer`` a ``embed``)."""
+    """Returns the proposer of ``names.proposer``.
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        A ``StaticProposer`` for ``static``; for ``neural`` (MD31) the shared ``NeuralProposer`` of
+        the default model, loaded once per process. The benchmark can pass its own
+        ``NeuralProposer`` to ``embed``.
+    """
     if cfg.names_proposer == "static":
         return StaticProposer()
     return shared_proposer()
@@ -96,11 +131,20 @@ def default_proposer(cfg: Config) -> Proposer:
 
 @dataclass
 class _NameChoice:
-    new: Optional[str]  # None = il nome originale porta già i bit richiesti
-    reason: str = "ok"  # ok | no_candidate | unwritable
-    #: MD30 regola (a): nessun candidato filtrato per tipo andava bene, scelto dall'elenco completo
+    """Name chosen for a variable.
+
+    Attributes:
+        new: New name, or ``None`` when the original name already carries the requested bits or
+            no name fits.
+        reason: ``"ok"``, ``"no_candidate"`` or ``"unwritable"``.
+        type_fallback: MD30 rule (a): no candidate filtered by type fitted, so the name was chosen
+            from the full list.
+        neural_fallback: MD31: no neural candidate had the right bits, so the name was chosen among
+            the static candidates.
+    """
+    new: Optional[str]
+    reason: str = "ok"
     type_fallback: bool = False
-    #: MD31: nessun candidato neurale aveva i bit giusti, scelto fra i candidati statici
     neural_fallback: bool = False
 
 
@@ -116,21 +160,36 @@ def _choose_static(
     used: set[str],
     proposer: Proposer,
 ) -> _NameChoice:
-    """Candidati a passi (§3.6.4): prima i primi 8; se nessuno ha i bit giusti, fino a 32."""
+    """Chooses a name among the candidates of a proposer, in steps (§3.6.4).
+
+    First the first 8 candidates; if none has the right bits, up to 32. One-letter names
+    (``names.single_letter``) follow the same rule. With ``names.suffix_by_type = on`` (MD30) the
+    candidates are filtered by type, without the prefix ``the_``; if none fits, the full list
+    without ``the_`` is tried (rule (a)), which does not change reading, since the bit comes from
+    the name.
+
+    Args:
+        site: The variable.
+        good: Whether a candidate carries the requested bits.
+        cfg: Configuration.
+        code: The source code.
+        typ: Deduced type of the variable, or ``None``.
+        used: Names in conflict in the scope of the variable.
+        proposer: The proposer.
+
+    Returns:
+        The choice; ``no_candidate`` if no candidate fits.
+    """
     name, func = site.name, site.unit.name
     by_type = cfg.names_suffix_by_type == "on"
-    # Anche i nomi di una lettera (names.single_letter) seguono questa regola.
     for k in (BASE_CANDIDATES, MAX_CANDIDATES):
         cands = proposer.propose(code, func, name, k=k)
         if by_type:
-            # MD30: suffissi coerenti con il tipo dedotto, senza il prefisso ``the_``
             cands = filter_by_type(cands, name, typ)
         for cand in cands:
             if valid_new_name(cand, name, used) and good(cand):
                 return _NameChoice(cand)
     if by_type:
-        # MD30 regola (a): elenco completo di oggi (senza ``the_``, regola (b)); la lettura
-        # non cambia, perché prende il bit dal nome
         for cand in without_excluded_prefix(proposer.propose(code, func, name, k=MAX_CANDIDATES)):
             if valid_new_name(cand, name, used) and good(cand):
                 return _NameChoice(cand, type_fallback=True)
@@ -147,6 +206,29 @@ def _choose_name(
     used: set[str],
     proposer: Proposer,
 ) -> _NameChoice:
+    """Chooses the name of a variable for the codeword.
+
+    With V2 and V2b the name must carry the bits of its positions (1 or 2 with
+    ``names.bits_per_name``, MD27: all the bits of the name must match the codeword). With the
+    neural proposer (MD31) there is a single neural list of ``n_candidates`` names in the order of
+    the model; if none has the right bits, the static candidates are used for this name. With V1
+    (2 style bits) and V1b (snake/camel) the name is rendered in the requested style; if that
+    rendering cannot be used in its context (conflict with a name, reserved word, builtin), the
+    following suffixes are tried before giving up (MD20).
+
+    Args:
+        slot: Slot of the variable.
+        cw: The codeword.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+        code: The source code.
+        index: Index of the module.
+        used: Names in conflict in the scope of the variable.
+        proposer: The proposer.
+
+    Returns:
+        The choice; with V1/V1b, ``unwritable`` if no rendering fits.
+    """
     assert slot.name is not None
     site = slot.name
     name = site.name
@@ -154,9 +236,8 @@ def _choose_name(
     if variant in ("V2", "V2b"):
 
         def good(n: str) -> bool:
+            """Checks whether a candidate name carries the requested bits."""
             if variant == "V2":
-                # 1 o 2 posizioni (names.bits_per_name, MD27): il candidato è valido se tutti i
-                # bit del nome coincidono con la parola di codice
                 want = 0
                 for i in slot.indices:
                     want = 2 * want + cw[i]
@@ -169,8 +250,6 @@ def _choose_name(
         by_type = cfg.names_suffix_by_type == "on"
         typ = deduce_type(index, site) if by_type else None
         if isinstance(proposer, NeuralProposer):
-            # MD31: un solo elenco neurale di ``n_candidates`` nomi, nell'ordine del modello; se
-            # nessuno ha i bit giusti, per questo nome i candidati statici (contato)
             cands = proposer.propose(code, func, name, k=proposer.n_candidates)
             if by_type:
                 cands = filter_by_type(cands, name, typ)
@@ -180,7 +259,6 @@ def _choose_name(
             fallback = _choose_static(site, good, cfg, code, typ, used, _STATIC)
             return replace(fallback, neural_fallback=True)
         return _choose_static(site, good, cfg, code, typ, used, proposer)
-    # V1 (2 bit di stile) e V1b (snake/camel)
     if variant == "V1":
         want = 2 * cw[slot.indices[0]] + cw[slot.indices[1]]
         reader = read_style
@@ -192,8 +270,6 @@ def _choose_name(
     styles = styles_of_variant(variant)
     segs = segments(name)
     first = segs if len(segs) >= 2 else [*segs, type_suffix(first_binding_value(index, site))]
-    # MD20: se la resa richiesta non si può usare per il contesto (conflitto con un nome,
-    # riservata, builtin), si provano i suffissi successivi prima di rinunciare.
     last = segs[-1].lower() if segs else ""
     tries = [first] + [
         [*segs, sfx] for sfx in RETRY_SUFFIXES if sfx != last and [*segs, sfx] != first
@@ -212,10 +288,26 @@ def _choose_name(
 
 
 def _structural_keys(layout: Layout) -> list[tuple]:
+    """Returns the keys (``uid``) of the structural slots of a layout, in order.
+
+    Args:
+        layout: The layout.
+
+    Returns:
+        The keys.
+    """
     return [s.uid for s in layout.structural]
 
 
 def _name_keys(layout: Layout) -> list[tuple]:
+    """Returns the keys (``uid``) of the name slots of a layout, in order.
+
+    Args:
+        layout: The layout.
+
+    Returns:
+        The keys.
+    """
     return [s.uid for s in layout.names]
 
 
@@ -226,7 +318,23 @@ def embed(
     cfg: Config,
     proposer: Optional[Proposer] = None,
 ) -> EmbedResult:
-    """Marca ``code`` con il messaggio ``message`` (24 bit) e la chiave ``key``."""
+    """Marks a code with a message and a key.
+
+    Args:
+        code: Python source code.
+        message: Bits of the message (``cfg.message_bits``, 24 in the benchmark), or the string of
+            ``0`` and ``1``.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+        proposer: Proposer of the names; ``default_proposer(cfg)`` if ``None``.
+
+    Returns:
+        The outcome; ``FAILED`` with ``syntax_error`` if the code does not parse or contains null
+        bytes.
+
+    Raises:
+        ValueError: If the message is not valid, or for another value error of the embedding.
+    """
     try:
         bits = message_to_bits(message, cfg.message_bits)
         return _embed(code, bits, key, cfg, proposer or default_proposer(cfg))
@@ -237,6 +345,31 @@ def embed(
 
 
 def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer) -> EmbedResult:
+    """Embeds a codeword into a parsed code, with up to ``MAX_ATTEMPTS`` attempts.
+
+    In each attempt the names are chosen and renamed, then the structural sites are written on the
+    renamed code, and the result is read again. Renaming must not change the structural sites.
+    Sites and names that do not read back become exclusions (excluded sites are written in their
+    original form, excluded names keep their name) and the next attempt starts from the original
+    code. The attempt succeeds when no new site or name fails; it fails with ``rewrite_mismatch``
+    if the trees do not match, if the sites change after writing without new exclusions, or if
+    the last attempt still does not read back.
+
+    Args:
+        code: Python source code.
+        bits: Bits of the message.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+        proposer: Proposer of the names.
+
+    Returns:
+        The outcome, with the counters in ``extra``. ``n_names_type_fallback`` is present only
+        with ``names.suffix_by_type = on`` and ``n_names_neural_fallback`` only with the neural
+        proposer, so that the log of the other configurations does not change.
+
+    Raises:
+        SyntaxError: If the code does not parse.
+    """
     tree = ast.parse(code, type_comments=False)
     index0 = AstIndex(tree)
     layout0 = build_layout(index0, cfg, key)
@@ -266,7 +399,6 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
     excluded_sites: set[tuple] = set()
     excluded_names: set[tuple] = set()
     for _attempt in range(MAX_ATTEMPTS):
-        # 2. nomi
         scope_names = _ScopeNames(index0)
         renames = []
         no_candidate = unwritable_names = type_fallback = neural_fallback = 0
@@ -300,7 +432,6 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
             layout1 = build_layout(index1, cfg, key)
             if _structural_keys(layout1) != _structural_keys(layout0):
                 raise RewriteError("renaming changed the structural sites")
-            # 3. siti strutturali
             requests = []
             planned: dict[tuple, int] = {}
             for slot in layout1.structural:
@@ -313,7 +444,6 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
             code2, unwritable = write_structural(code1, index1, requests)
             for k in unwritable:
                 planned[k] = next(s.site.value for s in layout1.structural if s.uid == k and s.site)
-            # 4. rilettura completa
             layout2 = build_layout(AstIndex.from_code(code2), cfg, key)
         except (RewriteError, SyntaxError) as exc:
             extra["error"] = str(exc)
@@ -359,13 +489,8 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
                 n_names_unread=sum(1 for s in layout2.names if name_value(s, key, cfg) is None),
             )
             if cfg.names_suffix_by_type == "on":
-                # MD30 regola (a): nomi scelti dall'elenco completo perché nessun candidato
-                # filtrato per tipo aveva i bit giusti (solo con l'opzione attiva: con ``off`` il
-                # registro resta quello di prima)
                 extra["n_names_type_fallback"] = type_fallback
             if isinstance(proposer, NeuralProposer):
-                # MD31: nomi per cui nessun candidato neurale aveva i bit giusti, passati ai
-                # candidati statici (solo con il proponente neurale)
                 extra["n_names_neural_fallback"] = neural_fallback
             status = "OK" if n_bits >= b else "PARTIAL"
             return EmbedResult(code2, status, None, extra)
@@ -376,6 +501,18 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
 
 
 def _original_name(layout: Layout, key: tuple) -> str:
+    """Returns the original name of a variable of a layout.
+
+    Args:
+        layout: The layout.
+        key: Key (``uid``) of the variable.
+
+    Returns:
+        The name.
+
+    Raises:
+        KeyError: If no variable has that key.
+    """
     for slot in layout.names:
         if slot.uid == key and slot.name is not None:
             return slot.name.name
@@ -383,9 +520,21 @@ def _original_name(layout: Layout, key: tuple) -> str:
 
 
 def _wrong_names(layout: Layout, cw: list[int], key: int, cfg: Config) -> int:
-    """Voti sbagliati del canale dei nomi (variabili senza candidato o non scrivibili): con V1 e
-    con V2 a 2 bit per nome una variabile porta due voti. Le variabili non leggibili non votano e
-    non si contano qui."""
+    """Counts the wrong votes of the names channel.
+
+    They come from variables with no candidate or that cannot be written. With V1 and with V2 at 2
+    bits per name a variable carries two votes. Variables that cannot be read do not vote and are
+    not counted here.
+
+    Args:
+        layout: Layout of the marked code.
+        cw: The codeword.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+
+    Returns:
+        The number of wrong votes.
+    """
     wrong = 0
     for slot in layout.names:
         value = name_value(slot, key, cfg)
@@ -399,21 +548,35 @@ def _wrong_names(layout: Layout, cw: list[int], key: int, cfg: Config) -> int:
 
 
 class _ScopeNames:
-    """Nomi in conflitto per una rinomina (§3.6.4 [v1.2.1], MD16; V1, V1b, V2, V2b).
+    """Names in conflict for a renaming (§3.6.4, version 1.2.1; MD16; V1, V1b, V2, V2b).
 
-    Per una variabile locale: i nomi legati o letti nella sua funzione (l'unità, con le funzioni
-    annidate, che sono i suoi scope racchiudenti diversi dal modulo; i nomi di modulo che la
-    funzione legge sono fra questi), i nomi nuovi già scelti nella stessa unità e i nomi nuovi
-    delle variabili di modulo che l'unità legge. In più, perché la variabile rinominata resti un
-    sito (regole (d)–(e) di §3.6.1), gli attributi, gli argomenti con nome e i nomi in
-    ``global``/``nonlocal`` di tutto il modulo. Per una variabile di modulo: tutti gli
-    identificatori del modulo, i nomi nuovi già scelti per il modulo e quelli scelti nelle unità
-    che **leggono** la variabile (nome presente nell'unità e non legato lì: MD20; prima si
-    contavano i nomi scelti in tutte le unità, e un nome di una lettera di modulo trovava già preso
-    ``a_val`` da un parametro omonimo di una funzione che non lo legge). Due funzioni diverse
-    possono quindi ricevere lo stesso nome nuovo."""
+    For a local variable: the names bound or read in its function (the unit, with its nested
+    functions, which are its enclosing scopes other than the module; the module names that the
+    function reads are among them), the new names already chosen in the same unit and the new names
+    of the module variables that the unit reads. In addition, so that the renamed variable stays a
+    site (rules (d)–(e) of §3.6.1), the attributes, the keyword arguments and the names in
+    ``global``/``nonlocal`` of the whole module. For a module variable: all the identifiers of the
+    module, the new names already chosen for the module and those chosen in the units that
+    **read** the variable (name present in the unit and not bound there: MD20; before, the names
+    chosen in all the units were counted, and a one-letter module name found ``a_val`` already
+    taken by a parameter with the same name of a function that does not read it). Two different
+    functions can therefore receive the same new name.
+
+    Attributes:
+        all: All the identifiers of the module.
+        by_unit: Identifiers of each unit.
+        bound_by_unit: Identifiers bound in each unit.
+        shared: Attributes, keyword arguments and ``global``/``nonlocal`` names of the module.
+        chosen_by_unit: New names already chosen in each unit.
+        module_renames: New name of each renamed module variable, by original name.
+    """
 
     def __init__(self, index: AstIndex) -> None:
+        """Collects the identifiers of the module, unit by unit.
+
+        Args:
+            index: Index of the module.
+        """
         self.all = identifiers_in(index.tree)
         self.by_unit: dict[int, set[str]] = {}
         self.bound_by_unit: dict[int, set[str]] = {}
@@ -432,9 +595,17 @@ class _ScopeNames:
                 shared.update(node.names)
         self.shared = shared
         self.chosen_by_unit: dict[int, set[str]] = {}
-        self.module_renames: dict[str, str] = {}  # nome originale di modulo -> nome nuovo
+        self.module_renames: dict[str, str] = {}
 
     def for_slot(self, slot: Slot) -> set[str]:
+        """Returns the names in conflict for the renaming of a variable.
+
+        Args:
+            slot: Slot of the variable.
+
+        Returns:
+            The set of names that the new name must avoid.
+        """
         assert slot.name is not None
         unit = slot.name.unit
         if unit.is_module:
@@ -449,11 +620,24 @@ class _ScopeNames:
         return own | self.shared | self.chosen_by_unit.get(unit.index, set()) | read_module
 
     def _free(self, unit_index: int) -> set[str]:
-        """Nomi presenti nell'unità e non legati lì (letti da uno scope esterno)."""
+        """Returns the names present in a unit and not bound there (read from an outer scope).
+
+        Args:
+            unit_index: Index of the unit.
+
+        Returns:
+            The free names of the unit.
+        """
         own = self.by_unit.get(unit_index, set())
         return own - self.bound_by_unit.get(unit_index, set())
 
     def add(self, slot: Slot, name: str) -> None:
+        """Records a new name chosen for a variable.
+
+        Args:
+            slot: Slot of the variable.
+            name: The new name.
+        """
         assert slot.name is not None
         unit = slot.name.unit
         self.chosen_by_unit.setdefault(unit.index, set()).add(name)
@@ -462,7 +646,15 @@ class _ScopeNames:
 
 
 def _binds(node: ast.AST) -> bool:
-    """``node`` lega il suo identificatore nello scope dell'unità."""
+    """Checks whether a node binds its identifier in the scope of its unit.
+
+    Args:
+        node: The node.
+
+    Returns:
+        ``True`` for a ``Name`` not in ``Load`` context, a parameter, a ``def``/``class`` or an
+        imported name.
+    """
     if isinstance(node, ast.Name):
         return not isinstance(node.ctx, ast.Load)
     return isinstance(
@@ -471,6 +663,15 @@ def _binds(node: ast.AST) -> bool:
 
 
 def _node_identifiers(node: ast.AST) -> list[str]:
+    """Returns the identifier that a node carries.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The name of a ``Name``, parameter, ``def``/``class`` or imported name; an empty list for
+        other nodes.
+    """
     if isinstance(node, ast.Name):
         return [node.id]
     if isinstance(node, ast.arg):
