@@ -227,9 +227,9 @@ class _Counter:
         self.hits.append((key, node, frozenset(id(n) for n in (node, *owned))))
 
 
-def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
-    parent = index.parent_of(node)
-
+def _visit_if(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.If):
         # a, h: return nei due rami / return dopo l'if
         if _single_return(node.body):
@@ -253,6 +253,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
             if isinstance(node.test, ast.BoolOp) and isinstance(node.test.op, ast.And):
                 out.add("nested_if", 1, node, node.test)
 
+
+def _visit_condition(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, (ast.If, ast.While, ast.IfExp, ast.Assert)):
         # e.f1, p.f1, w.f1: test di verità in una condizione
         for atom in _condition_atoms(node.test):
@@ -264,6 +268,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
                 for name in ("len_test", "bool_cmp", "empty_str"):
                     out.add(name, 1, atom, *ast.iter_child_nodes(atom))
 
+
+def _visit_for(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if type(node) is ast.For:
         # b: range(len(a)) con a[i] / enumerate(a)
         it, target = node.iter, node.target
@@ -289,6 +297,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         ):
             out.add("range_len", 1, node, target, it)
 
+
+def _visit_binop(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.BinOp):
         # c: x * x / x ** 2
         if isinstance(node.op, ast.Mult) and _same(node.left, node.right) and is_pure(node.left):
@@ -309,11 +321,19 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
             if any(_str_call(e) for e in _add_chain(node)):
                 out.add("str_build", 2, node)
 
+
+def _visit_not(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         # d.f0
         if _single_compare(node.operand, (ast.Eq,)):
             out.add("not_eq", 0, node, node.operand)
 
+
+def _visit_compare(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.Compare) and len(node.ops) == 1:
         op, left, right = node.ops[0], node.left, node.comparators[0]
         if isinstance(op, ast.NotEq):
@@ -338,6 +358,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         if isinstance(op, ast.In) and isinstance(right, (ast.Tuple, ast.List, ast.Set)):
             out.add("or_eq", 1, node, right)
 
+
+def _visit_slice(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice):
         sl = node.slice
         # f: limiti superflui
@@ -365,6 +389,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         if minus_one and sl.lower is None and sl.upper is None and _call_to(node.value, "sorted"):
             out.add("sorted_rev", 0, node, sl, node.value)
 
+
+def _visit_call(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.Call):
         func = node.func
         # g: metodi di str
@@ -405,6 +433,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         if _call_to(node, "max", 2) and not node.keywords:
             out.add("max_ternary", 0, node)
 
+
+def _visit_return(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.Return):
         # h.f1, h.f2, t
         value = node.value
@@ -420,6 +452,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
             ):
                 out.add("bool_return", 2, node)
 
+
+def _visit_or(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
         # l.f0: a == b or a == c
         values = node.values
@@ -432,6 +468,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         ):
             out.add("or_eq", 0, node, *values)
 
+
+def _visit_list_comp(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.ListComp) and len(node.generators) == 1:
         # m.f0: [x for x in a]
         gen = node.generators[0]
@@ -444,9 +484,17 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         ):
             out.add("identity_comp", 0, node, gen)
 
+
+def _visit_fstring(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.JoinedStr) and not isinstance(parent, ast.FormattedValue):
         out.add("str_build", 0, node)  # o.f0 (non le format spec annidate)
 
+
+def _visit_while(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.While):
         # q
         first = node.body[0]
@@ -462,6 +510,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         if isinstance(node.test, ast.UnaryOp) and isinstance(node.test.op, ast.Not):
             out.add("while_break", 1, node, node.test)
 
+
+def _visit_ifexp(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     if isinstance(node, ast.IfExp) and _single_compare(
         node.test, (ast.Gt, ast.GtE, ast.Lt, ast.LtE)
     ):
@@ -476,6 +528,10 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         if hit:
             out.add("max_ternary", 1, node, test)
 
+
+def _visit_aug_inc(
+    node: ast.AST, index: AstIndex, out: _Counter, parent: Optional[ast.AST]
+) -> None:
     # u: x = x ± c / x ±= c (confronto con aug_assign)
     if isinstance(node, ast.Assign) and len(node.targets) == 1:
         t, v = node.targets[0], node.value
@@ -495,6 +551,31 @@ def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
         and is_numeric_constant(node.value)
     ):
         out.add("aug_inc", 1, node)
+
+
+_VISITORS = (
+    _visit_if,
+    _visit_condition,
+    _visit_for,
+    _visit_binop,
+    _visit_not,
+    _visit_compare,
+    _visit_slice,
+    _visit_call,
+    _visit_return,
+    _visit_or,
+    _visit_list_comp,
+    _visit_fstring,
+    _visit_while,
+    _visit_ifexp,
+    _visit_aug_inc,
+)
+
+
+def _visit(node: ast.AST, index: AstIndex, out: _Counter) -> None:
+    parent = index.parent_of(node)
+    for visit in _VISITORS:
+        visit(node, index, out, parent)
 
 
 def _str_receiver(recv: ast.AST, bound: frozenset[str]) -> bool:
