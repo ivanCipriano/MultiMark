@@ -1,42 +1,71 @@
-"""Canale dei nomi (PIPELINE_metodo.md §3.6, §4.3).
+"""Names channel (§3.6 and §4.3 of ``PIPELINE_metodo.md``, the specification of the method).
 
-In P0 c'è solo la regola comune che dice **quali variabili sono siti** (§3.6.1), usata
-dall'inventario (``n_vars``). Normalizzazione, lettura V1/V1b/V2/V2b, proponenti e rinomina
-arrivano in P1 (``StaticProposer``) e P3 (``NeuralProposer`` in ``names_neural.py``).
+The module was created in phase P0 of the development plan with only the common rule that says
+**which variables are sites** (§3.6.1), used by the inventory (``n_vars``). Normalization,
+reading of V1/V1b/V2/V2b, proposers and renaming came in phase P1 (``StaticProposer``) and phase
+P3 (``NeuralProposer`` in ``names_neural.py``).
 
-Regola di §3.6.1: un sito è un nome ``n`` che, nella funzione ``f`` (unità di §3.2, quindi
-comprese le funzioni annidate):
+Rule of §3.6.1: a site is a name ``n`` that, in the function ``f`` (a unit of §3.2, so nested
+functions included):
 
-(a) ha almeno un binding come variabile locale (``Assign``, ``AugAssign``, ``AnnAssign``, bersaglio
-    di ``For``, ``with ... as``, ``NamedExpr``; le comprehension **escluse**);
-(b) non è parametro di ``f`` (salvo ``include_params=True``: allora i parametri contano come
-    binding);
-(c) ``len(n) ≥ 2`` e ``n`` non è ``_`` né inizia per ``_``; **[v1.2.6]** con l'opzione
-    ``names.single_letter`` (§3.11, §4.2 punto 9) ``len(n) ≥ 2`` vale solo per ``exclude``:
-    ``extend_all`` ammette anche i nomi di una lettera, ``extend_except_loop`` li ammette tranne
-    quelli che nell'unità sono bersaglio di un ``for`` o di una comprehension (anche una sola
-    volta);
-    **MD20** (canale a stili, V1/V1b): il nome è un sito solo se le forme richieste
-    (``styles_of_variant``) sono distinte e ognuna si rilegge nel suo stile e allo stesso nome
-    normalizzato (``style_writable``); esclude per esempio ``count_3``, ``X_1``, ``tR``, ``c_k``;
-(d) non è dichiarato ``global``/``nonlocal`` (in tutto il modulo, come T1.4);
-(e) non compare come argomento con nome in una chiamata (``g(n=…)``) né come attributo (``.n``)
-    (in tutto il modulo, come T1.4);
-(f) ``f`` non usa ``locals``, ``vars``, ``eval``, ``exec``;
-(g) ``n`` non è ``self``, ``cls``.
+(a) has at least one binding as a local variable (``Assign``, ``AugAssign``, ``AnnAssign``,
+    target of ``For``, ``with ... as``, ``NamedExpr``; comprehensions **excluded**);
+(b) is not a parameter of ``f`` (unless ``include_params=True``: then the parameters count as
+    bindings);
+(c) has ``len(n) ≥ 2`` and is not ``_`` nor starts with ``_``. With the option
+    ``names.single_letter`` (version 1.2.6 of the specification; §3.11, §4.2 point 9)
+    ``len(n) ≥ 2`` holds only for ``exclude``: ``extend_all`` also admits one-letter names,
+    ``extend_except_loop`` admits them except those that in the unit are the target of a
+    ``for`` or of a comprehension (even once). With the styles channel (V1/V1b; deviation MD20
+    from the MCSS paper, listed in ``docs/mcss_deviations.md``) the name is a site only if the
+    required forms (``styles_of_variant``) are distinct and each one reads back in its style
+    and with the same normalized name (``style_writable``); this excludes for example
+    ``count_3``, ``X_1``, ``tR``, ``c_k``;
+(d) is not declared ``global``/``nonlocal`` (anywhere in the module, as attack T1.4 of the
+    benchmark does);
+(e) does not appear as a keyword argument in a call (``g(n=…)``) nor as an attribute (``.n``)
+    (anywhere in the module, as T1.4);
+(f) ``f`` does not use ``locals``, ``vars``, ``eval``, ``exec``;
+(g) ``n`` is not ``self`` or ``cls``.
 
-Fuori dalle funzioni (``MODULE``) i siti dei nomi esistono solo con ``module_level=True``
-(opzione ``names.module_level``, [v1.2]; regole (h)–(i) in ``name_sites``).
+Outside the functions (``MODULE``) the name sites exist only with ``module_level=True``
+(option ``names.module_level``, version 1.2; rules (h)–(i) in ``name_sites``).
 
-Allineamento con T1.4 del benchmark (``attacks/t1/rename.py``, che accetta solo gruppi «fatti di
-nomi e parametri»): un nome che nella funzione ha anche un binding non di variabile (``import``,
-``def``, ``class``, ``except ... as``, pattern di ``match``) non è un sito.
+Alignment with T1.4 of the benchmark (``attacks/t1/rename.py``, which accepts only groups "made
+of names and parameters"): a name that in the function also has a binding that is not a
+variable (``import``, ``def``, ``class``, ``except ... as``, patterns of ``match``) is not a
+site.
 
-Non interferenza con ``list_comp`` (§3.3.2 punto 3): il bersaglio del ciclo di un sito
-``list_comp`` in forma 0 non conta come binding (nella forma 1 è la variabile di una comprehension,
-esclusa da (a)); gli id di quei nodi arrivano in ``excluded_binding_ids``.
+Non-interference with ``list_comp`` (§3.3.2 point 3): the loop target of a ``list_comp`` site
+in form 0 does not count as a binding (in form 1 it is the variable of a comprehension, excluded
+by (a)); the ``id`` of those nodes come in ``excluded_binding_ids``.
 
-Rango: ordine di visita della **prima** occorrenza di binding del nome nella funzione (§3.4).
+Rank: visit order of the **first** binding occurrence of the name in the function (§3.4).
+
+Attributes:
+    NAME_VARIANTS: Variants of the names channel (``names.variant``).
+    SINGLE_LETTER_MODES: Values of ``names.single_letter`` (§3.11, version 1.2.6).
+    BITS_PER_NAME: Values of ``names.bits_per_name`` (§3.11, §6.3, version 1.3.1; MD27): 2 only
+        with V2.
+    STYLES: Styles of V1 (§4.3); the index is the 2-bit value.
+    SUFFIXES: Suffixes of the static proposer.
+    PREFIXES: Prefixes of the static proposer.
+    EXTRA_SUFFIXES: Additional suffixes, used only when more than ``BASE_CANDIDATES``
+        candidates are requested (that is, when none of the first ones has the right bit; the
+        embedding then asks for ``MAX_CANDIDATES``). List of §3.6.4, version 1.2.3 (no suffix
+        that indicates a type).
+    TYPE_SUFFIXES: Type suffixes (§4.2 point 4), in the order of ``type_suffix``.
+    RETRY_SUFFIXES: Suffixes tried in order (MD20), after the type suffix, when the required
+        form is not writable in its context (conflict with a name, reserved word, builtin) in
+        the styles channel.
+    BASE_CANDIDATES: Number of candidates requested first.
+    MAX_CANDIDATES: Number of candidates requested when none of the first ones fits.
+    SUFFIX_BY_TYPE_MODES: Values of ``names.suffix_by_type`` (§3.11, version 1.3.9, MD30).
+    NEUTRAL_SUFFIXES: Suffixes allowed for every type, unknown type included.
+    TYPED_SUFFIXES: Additional suffixes allowed for each deduced type (``deduce_type``).
+    TYPE_WORDS: Type words: if the normalized name contains one, only the neutral suffixes are
+        allowed.
+    EXCLUDED_PREFIX: Prefix excluded with ``names.suffix_by_type = on``.
 """
 
 from __future__ import annotations
@@ -56,9 +85,7 @@ from multimark._astindex import FUNCTION_TYPES, AstIndex, FunctionUnit, iter_pre
 from multimark.prf import prf, prf_bit, prf_int
 
 NAME_VARIANTS = ("V0", "V1", "V1b", "V2", "V2b")
-#: Valori di ``names.single_letter`` (§3.11 [v1.2.6]).
 SINGLE_LETTER_MODES = ("exclude", "extend_except_loop", "extend_all")
-#: Valori di ``names.bits_per_name`` (§3.11, §6.3 [v1.3.1]; MD27): 2 solo con V2.
 BITS_PER_NAME = (1, 2)
 _DYNAMIC_SCOPE = frozenset({"locals", "vars", "eval", "exec"})
 _EXCLUDED_NAMES = frozenset({"self", "cls"})
@@ -66,34 +93,53 @@ _EXCLUDED_NAMES = frozenset({"self", "cls"})
 
 @dataclass(frozen=True)
 class NameSite:
-    """Variabile sito del canale dei nomi: unità, nome, rango e posizione del primo binding."""
+    """Variable that is a site of the names channel.
+
+    Attributes:
+        unit: Function unit of the variable.
+        name: Name of the variable.
+        rank: Rank in the unit, by visit order of the first binding.
+        lineno: Line of the first binding.
+        col_offset: Column of the first binding.
+        position: Visit position of the first binding (``AstIndex.order``); -1 if unknown.
+    """
 
     unit: FunctionUnit
     name: str
     rank: int
     lineno: int
     col_offset: int
-    #: posizione di visita del primo binding (``AstIndex.order``); -1 se ignota
     position: int = -1
 
     @property
     def key(self) -> tuple[str, int, str, int]:
+        """Key ``(fid_name, n_params, "names", rank)`` used to compare detections."""
         return (self.unit.name, self.unit.n_params, "names", self.rank)
 
     @property
     def dup_index(self) -> int:
-        """Solo diagnostica: posizione della funzione fra quelle con lo stesso ``fid``."""
+        """Position of the function among those with the same ``fid``; for diagnostics only."""
         return self.unit.dup_index
 
     @property
     def uid(self) -> tuple:
-        """``key`` più ``dup_index``: identifica il sito anche fra funzioni con lo stesso ``fid``
-        (solo per la contabilità interna dell'inserimento; i confronti usano ``key``)."""
+        """``key`` plus ``dup_index``.
+
+        It identifies the site even among functions with the same ``fid``; it is used only for the
+        internal bookkeeping of embedding, while comparisons use ``key``.
+        """
         return (*self.key, self.unit.dup_index)
 
 
 def _target_names(target: ast.AST) -> Iterable[ast.Name]:
-    """``Name`` legati da un bersaglio di assegnazione (tuple, liste, starred)."""
+    """Lists the ``Name`` nodes bound by an assignment target.
+
+    Args:
+        target: The target; tuples, lists and starred targets are unpacked.
+
+    Yields:
+        The ``Name`` nodes, left to right.
+    """
     if isinstance(target, ast.Name):
         yield target
     elif isinstance(target, (ast.Tuple, ast.List)):
@@ -104,7 +150,15 @@ def _target_names(target: ast.AST) -> Iterable[ast.Name]:
 
 
 def _variable_bindings(node: ast.AST) -> Iterable[ast.Name]:
-    """Binding di variabile ammessi da (a) introdotti direttamente da ``node``."""
+    """Lists the variable bindings allowed by rule (a) that a node introduces directly.
+
+    Args:
+        node: The node.
+
+    Yields:
+        The bound ``Name`` nodes of an assignment, augmented or annotated assignment, ``for``,
+        ``with ... as`` item or ``NamedExpr``.
+    """
     if isinstance(node, ast.Assign):
         for target in node.targets:
             yield from _target_names(target)
@@ -119,7 +173,15 @@ def _variable_bindings(node: ast.AST) -> Iterable[ast.Name]:
 
 
 def _other_bindings(node: ast.AST) -> Iterable[str]:
-    """Binding non di variabile (``import``, ``def``, ``class``, ``except as``, ``match``)."""
+    """Lists the bindings of a node that are not variables.
+
+    Args:
+        node: The node.
+
+    Yields:
+        The names bound by ``def``, ``class``, ``import``, ``except ... as`` and ``match``
+        patterns.
+    """
     if isinstance(node, (*FUNCTION_TYPES, ast.ClassDef)):
         yield node.name
     elif isinstance(node, ast.alias):
@@ -134,7 +196,14 @@ def _other_bindings(node: ast.AST) -> Iterable[str]:
 
 
 def _module_exclusions(tree: ast.AST) -> set[str]:
-    """Nomi esclusi in tutto il modulo: ``global``/``nonlocal``, argomenti con nome, attributi."""
+    """Collects the names excluded in the whole module by rules (d) and (e).
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The names declared ``global``/``nonlocal``, used as keyword arguments or as attributes.
+    """
     out: set[str] = set()
     for node in iter_preorder(tree):
         if isinstance(node, (ast.Global, ast.Nonlocal)):
@@ -147,6 +216,14 @@ def _module_exclusions(tree: ast.AST) -> set[str]:
 
 
 def _param_args(fn: ast.AST) -> list[ast.arg]:
+    """Lists all the parameters of a function.
+
+    Args:
+        fn: A function node.
+
+    Returns:
+        Positional-only, regular and keyword-only parameters, then ``*args`` and ``**kwargs``.
+    """
     assert isinstance(fn, FUNCTION_TYPES)
     a = fn.args
     out = [*a.posonlyargs, *a.args, *a.kwonlyargs]
@@ -162,8 +239,17 @@ _SCOPE_TYPES = (*FUNCTION_TYPES, ast.Lambda, ast.ClassDef)
 
 
 def _module_scope_nodes(tree: ast.AST) -> list[ast.AST]:
-    """Nodi dello scope del modulo in ordine di visita: si salta il contenuto di funzioni,
-    ``lambda`` e classi (i corpi di classe sono uno scope a sé: i loro nomi sono attributi)."""
+    """Lists the nodes of the module scope, in visit order.
+
+    The content of functions, ``lambda`` and classes is skipped (class bodies are a scope of their
+    own: their names are attributes); the skipped nodes themselves are listed.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The nodes of the module scope.
+    """
     out: list[ast.AST] = []
     stack = [tree]
     while stack:
@@ -176,8 +262,16 @@ def _module_scope_nodes(tree: ast.AST) -> list[ast.AST]:
 
 
 def _class_body_ids(tree: ast.AST) -> set[int]:
-    """Id dei nodi il cui scope più interno è il corpo di una classe (non i metodi): i loro nomi
-    sono attributi della classe, non variabili (come per T1.4, che usa gli scope di LibCST)."""
+    """Collects the nodes whose innermost scope is a class body (not its methods).
+
+    Their names are class attributes, not variables (as for T1.4, which uses the scopes of LibCST).
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The ``id`` of those nodes.
+    """
     out: set[int] = set()
     stack: list[tuple[ast.AST, bool]] = [(tree, False)]
     while stack:
@@ -196,7 +290,15 @@ def _class_body_ids(tree: ast.AST) -> set[int]:
 
 
 def _dunder_all(tree: ast.Module) -> set[str]:
-    """Nomi elencati in ``__all__`` (assegnazioni e ``+=`` di liste o tuple di stringhe)."""
+    """Collects the names listed in ``__all__``.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The strings of the lists or tuples assigned, augmented or annotated to ``__all__`` at the
+        top level of the module.
+    """
     out: set[str] = set()
     for node in tree.body:
         targets: list[ast.AST] = []
@@ -217,6 +319,15 @@ def _dunder_all(tree: ast.Module) -> set[str]:
 
 
 def _uses_dynamic_scope(nodes: Iterable[ast.AST], names: frozenset[str]) -> bool:
+    """Checks whether some nodes read one of the given names.
+
+    Args:
+        nodes: The nodes.
+        names: Names of the functions that use the dynamic scope.
+
+    Returns:
+        ``True`` if a ``Name`` in ``Load`` context has one of the names.
+    """
     return any(
         isinstance(n, ast.Name) and n.id in names and isinstance(n.ctx, ast.Load) for n in nodes
     )
@@ -225,8 +336,17 @@ def _uses_dynamic_scope(nodes: Iterable[ast.AST], names: frozenset[str]) -> bool
 def _first_bindings(
     nodes: Iterable[ast.AST], index: AstIndex, excluded_binding_ids: frozenset[int]
 ) -> tuple[dict[str, tuple[int, int, int]], set[str]]:
-    """Primo binding di variabile per nome (posizione di visita, riga, colonna) e nomi con
-    binding non di variabile."""
+    """Finds the first variable binding of each name, and the names with other bindings.
+
+    Args:
+        nodes: Nodes of a unit or scope.
+        index: Index of the module.
+        excluded_binding_ids: ``id`` of the ``Name`` nodes that do not count as bindings.
+
+    Returns:
+        For each name, ``(visit position, line, column)`` of its first variable binding; and the
+        set of names with a binding that is not a variable.
+    """
     first: dict[str, tuple[int, int, int]] = {}
     other: set[str] = set()
     for node in nodes:
@@ -242,7 +362,14 @@ def _first_bindings(
 
 
 def _loop_targets(nodes: Iterable[ast.AST]) -> frozenset[str]:
-    """Nomi legati come bersaglio di ``for`` o di una comprehension fra ``nodes``."""
+    """Collects the names bound as targets of a ``for`` or of a comprehension.
+
+    Args:
+        nodes: The nodes to inspect.
+
+    Returns:
+        The set of target names.
+    """
     out: set[str] = set()
     for node in nodes:
         if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
@@ -251,7 +378,16 @@ def _loop_targets(nodes: Iterable[ast.AST]) -> frozenset[str]:
 
 
 def _length_rule(n: str, single_letter: str, loop_targets: frozenset[str]) -> bool:
-    """Parte di (c) sulla lunghezza, secondo ``names.single_letter``."""
+    """Applies the length part of rule (c), according to ``names.single_letter``.
+
+    Args:
+        n: The name.
+        single_letter: Value of ``names.single_letter``.
+        loop_targets: Loop targets of the unit.
+
+    Returns:
+        ``True`` if the name is long enough, or is admitted as a one-letter name.
+    """
     if len(n) >= 2:
         return True
     if single_letter == "extend_all":
@@ -267,13 +403,25 @@ def _common_rules(
     loop_targets: frozenset[str] = frozenset(),
     styles: tuple[int, ...] = (),
 ) -> bool:
-    """Regole (c), (d), (e), (g) e l'esclusione dei binding non di variabile."""
+    """Applies rules (c), (d), (e), (g) and the exclusion of bindings that are not variables.
+
+    Args:
+        n: The name.
+        excluded: Names excluded in the whole module (rules (d) and (e)).
+        other: Names with a binding that is not a variable.
+        single_letter: Value of ``names.single_letter``.
+        loop_targets: Loop targets of the unit.
+        styles: Styles that the channel must be able to write (MD20); empty for V2/V2b.
+
+    Returns:
+        ``True`` if the name passes all the rules.
+    """
     return (
-        _length_rule(n, single_letter, loop_targets)  # (c)
-        and (not styles or style_writable(n, styles))  # (c), MD20
+        _length_rule(n, single_letter, loop_targets)
+        and (not styles or style_writable(n, styles))
         and not n.startswith("_")
-        and n not in _EXCLUDED_NAMES  # (g)
-        and n not in excluded  # (d), (e)
+        and n not in _EXCLUDED_NAMES
+        and n not in excluded
         and n not in other
     )
 
@@ -286,22 +434,34 @@ def name_sites(
     single_letter: str = "exclude",
     styles: tuple[int, ...] = (),
 ) -> list[NameSite]:
-    """Siti del canale dei nomi (§3.6.1): funzioni in ordine di visita, poi (con
-    ``module_level=True``) le variabili di modulo; dentro l'unità, per rango.
+    """Finds the sites of the names channel (§3.6.1).
 
-    Variabili di modulo (``names.module_level``, [v1.2]): nomi legati nello scope del modulo
-    (fuori da funzioni, ``lambda`` e corpi di classe), con le regole (c)–(g) e in più (h) il nome
-    non compare in un'istruzione ``global`` del modulo (già in (d)), non è in ``__all__``, non è il
-    nome di una funzione, classe o ``import`` del modulo; (i) il modulo non usa ``locals``,
-    ``vars``, ``eval``, ``exec``, ``globals`` nel proprio scope. I parametri non riguardano il
-    modulo.
+    Module variables (``names.module_level``, version 1.2): names bound in the module scope
+    (outside functions, ``lambda`` and class bodies), with rules (c)–(g) plus (h) the name does not
+    appear in a ``global`` statement of the module (already in (d)), is not in ``__all__``, and is
+    not the name of a function, class or ``import`` of the module; (i) the module does not use
+    ``locals``, ``vars``, ``eval``, ``exec``, ``globals`` in its own scope. Parameters do not
+    concern the module.
 
-    ``styles``: stili che il canale deve poter scrivere (``styles_of_variant``; vuoto per V2/V2b,
-    che leggono il nome normalizzato); vedi MD20 nella regola (c).
+    Args:
+        index: Index of the module.
+        include_params: Whether the parameters count as bindings (rule (b)).
+        excluded_binding_ids: ``id`` of the ``Name`` nodes that do not count as bindings (loop
+            targets of the ``list_comp`` sites in form 0).
+        module_level: Whether module variables are sites.
+        single_letter: Value of ``names.single_letter`` (version 1.2.6): see rule (c) in the module
+            docstring; for module variables the targets of ``for`` and comprehensions are those of
+            the module scope.
+        styles: Styles that the channel must be able to write (``styles_of_variant``; empty for
+            V2/V2b, which read the normalized name); see MD20 in rule (c).
 
-    ``single_letter`` (``names.single_letter``, [v1.2.6]): vedi la regola (c) in testa al modulo;
-    per le variabili di modulo i bersagli di ``for`` e comprehension sono quelli dello scope del
-    modulo."""
+    Returns:
+        The sites: functions in visit order (a function that uses the dynamic scope has none, rule
+        (f)), then, with ``module_level=True``, the module variables; within a unit, by rank.
+
+    Raises:
+        ValueError: If ``single_letter`` is not allowed.
+    """
     if single_letter not in SINGLE_LETTER_MODES:
         raise ValueError(f"names.single_letter must be one of {SINGLE_LETTER_MODES}")
     excluded = _module_exclusions(index.tree)
@@ -315,7 +475,7 @@ def name_sites(
     for unit in index.functions:
         nodes = nodes_by_unit.get(unit.index, [])
         if _uses_dynamic_scope(nodes, _DYNAMIC_SCOPE):
-            continue  # (f)
+            continue
         assert unit.node is not None
         params = {a.arg for a in _param_args(unit.node)}
         first, other = _first_bindings(nodes, index, excluded_binding_ids)
@@ -329,7 +489,7 @@ def name_sites(
             (pos, n, line, col)
             for n, (pos, line, col) in first.items()
             if _common_rules(n, excluded, other, single_letter, loops, styles)
-            and (include_params or n not in params)  # (b)
+            and (include_params or n not in params)
         ]
         for rank, (pos, n, line, col) in enumerate(sorted(chosen)):
             out.append(NameSite(unit, n, rank, line, col, pos))
@@ -345,14 +505,26 @@ def _module_name_sites(
     single_letter: str = "exclude",
     styles: tuple[int, ...] = (),
 ) -> list[NameSite]:
-    """Variabili di modulo (vedi ``name_sites``)."""
+    """Finds the module variables that are sites (see ``name_sites``).
+
+    Args:
+        index: Index of the module.
+        excluded: Names excluded in the whole module (rules (d) and (e)).
+        excluded_binding_ids: ``id`` of the ``Name`` nodes that do not count as bindings.
+        single_letter: Value of ``names.single_letter``.
+        styles: Styles that the channel must be able to write.
+
+    Returns:
+        The sites of the ``MODULE`` unit by rank; none if the module scope uses the dynamic scope
+        (rule (i)). Rule (h) blocks the names of functions, classes and imports of the whole module
+        and the names of ``__all__``.
+    """
     tree = index.tree
     assert isinstance(tree, ast.Module)
     scope = _module_scope_nodes(tree)
     if _uses_dynamic_scope(scope, _MODULE_DYNAMIC_SCOPE):
-        return []  # (i)
+        return []
     first, _ = _first_bindings(scope, index, excluded_binding_ids)
-    # (h): nomi di funzioni, classi e import in tutto il modulo, e nomi di __all__
     defined = {name for node in index.order for name in _other_bindings(node)}
     blocked = defined | _dunder_all(tree)
     loops = _loop_targets(scope)
@@ -368,18 +540,24 @@ def _module_name_sites(
     ]
 
 
-# ---------------------------------------------------------------------- norm e stili (§3.6.2, §4.3)
-
 _SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z0-9]+|[A-Z]+[0-9]*|[0-9]+")
 
-#: Stili V1 (§4.3): indice = valore a 2 bit.
 STYLES = ("snake", "camel", "pascal", "caps")
 
 
 def segments(name: str) -> list[str]:
-    """Segmenti di un nome: si spezza su ``_``, sui cambi minuscolo→maiuscolo e sulle sequenze
-    di maiuscole seguite da minuscola. Le cifre stanno con le minuscole che le precedono
-    (``item2Count`` → ``item2``, ``Count``). TODO(ivan): la pipeline non dice nulla sulle cifre."""
+    """Splits a name into segments.
+
+    The name is split on ``_``, on lower-to-upper case changes and on runs of capitals followed by
+    a lowercase letter. Digits stay with the lowercase letters before them (``item2Count`` gives
+    ``item2``, ``Count``); the specification says nothing about digits.
+
+    Args:
+        name: The name.
+
+    Returns:
+        The segments, in order.
+    """
     out: list[str] = []
     for part in name.split("_"):
         out.extend(_SEGMENT.findall(part))
@@ -387,16 +565,42 @@ def segments(name: str) -> list[str]:
 
 
 def normalize_name(name: str) -> str:
-    """``norm(n)`` di §3.6.2: segmenti in minuscolo uniti da ``_``."""
+    """Normalizes a name: ``norm(n)`` of §3.6.2.
+
+    Args:
+        name: The name.
+
+    Returns:
+        The segments in lowercase joined with ``_``.
+    """
     return "_".join(s.lower() for s in segments(name))
 
 
 def _cap(seg: str) -> str:
+    """Capitalizes a segment: first character uppercase, the rest lowercase.
+
+    Args:
+        seg: The segment.
+
+    Returns:
+        The capitalized segment.
+    """
     return seg[:1].upper() + seg[1:].lower()
 
 
 def render_style(segs: Sequence[str], style: int) -> str:
-    """Nome nello stile ``style`` (0 snake, 1 camel, 2 Pascal, 3 ALL_CAPS) dai segmenti."""
+    """Writes a name in a style from its segments.
+
+    Args:
+        segs: Segments of the name.
+        style: 0 snake, 1 camel, 2 Pascal, 3 ALL_CAPS.
+
+    Returns:
+        The name in that style.
+
+    Raises:
+        ValueError: If ``style`` is not in ``0..3``.
+    """
     low = [s.lower() for s in segs]
     if style == 0:
         return "_".join(low)
@@ -410,8 +614,15 @@ def render_style(segs: Sequence[str], style: int) -> str:
 
 
 def read_style(name: str) -> Optional[int]:
-    """Lettura V1 (§4.3): stile a 2 bit, solo per nomi con almeno 2 segmenti; altrimenti
-    ``None``. Un nome che non coincide con nessuna resa dei suoi segmenti dà ``None``."""
+    """Reads the 2-bit style of a name (V1, §4.3).
+
+    Args:
+        name: The name.
+
+    Returns:
+        The style, only for names with at least 2 segments; ``None`` otherwise, or if the name is
+        not exactly a rendering of its segments.
+    """
     segs = segments(name)
     if len(segs) < 2:
         return None
@@ -422,25 +633,44 @@ def read_style(name: str) -> Optional[int]:
 
 
 def read_style_v1b(name: str) -> Optional[int]:
-    """Lettura V1b: snake 0, camel 1, altri stili ``None``."""
+    """Reads the style bit of a name (V1b).
+
+    Args:
+        name: The name.
+
+    Returns:
+        0 for snake, 1 for camel, ``None`` for the other styles or for an unreadable name.
+    """
     style = read_style(name)
     return style if style in (0, 1) else None
 
 
-#: Segmento di prova per estendere i nomi di un segmento nel controllo di ``style_writable``: i
-#: suffissi veri (``type_suffix``, ``RETRY_SUFFIXES``) sono tutti parole minuscole, quindi l'esito
-#: non dipende da quale si usa.
 _PROBE_SUFFIX = "val"
 
 
 def styles_of_variant(variant: str) -> tuple[int, ...]:
-    """Stili che il canale dei nomi deve poter scrivere: V1 tutti e 4, V1b snake e camel."""
+    """Returns the styles that the names channel must be able to write.
+
+    Args:
+        variant: Variant of the names channel.
+
+    Returns:
+        All 4 styles for V1, snake and camel for V1b, none for the other variants.
+    """
     return {"V1": (0, 1, 2, 3), "V1b": (0, 1)}.get(variant, ())
 
 
 def style_forms_ok(segs: Sequence[str], styles: Sequence[int]) -> bool:
-    """Le rese di ``segs`` negli stili ``styles`` sono distinte e ognuna si rilegge nel suo stile
-    con gli stessi segmenti (stesso nome normalizzato)."""
+    """Checks the renderings of some segments in some styles.
+
+    Args:
+        segs: Segments of a name.
+        styles: Styles to check.
+
+    Returns:
+        ``True`` if the renderings are distinct and each one reads back in its style with the same
+        segments (same normalized name).
+    """
     norm = "_".join(s.lower() for s in segs)
     forms = [render_style(segs, k) for k in styles]
     if len(set(forms)) != len(forms):
@@ -449,9 +679,21 @@ def style_forms_ok(segs: Sequence[str], styles: Sequence[int]) -> bool:
 
 
 def style_writable(name: str, styles: Sequence[int] = (0, 1, 2, 3)) -> bool:
-    """MD20: il canale a stili può dare al nome ogni valore e la rilettura lo ritrova. Un nome di
-    un segmento si giudica esteso con un suffisso (§4.2 punto 4). Dipende solo dal nome, quindi
-    vale uguale sul codice originale e su quello marcato (le rese hanno gli stessi segmenti)."""
+    """Checks that the styles channel can give a name every value and read it back (MD20).
+
+    A one-segment name is judged as extended with a suffix (§4.2 point 4); the probe suffix is
+    ``"val"``, and since the real suffixes (``type_suffix``, ``RETRY_SUFFIXES``) are all lowercase
+    words the outcome does not depend on which one is used. The check depends only on the name, so
+    it gives the same result on the original code and on the marked code (the renderings have the
+    same segments).
+
+    Args:
+        name: The name.
+        styles: Styles that must be writable.
+
+    Returns:
+        ``True`` if the name is writable in all the styles; ``False`` for a name with no segments.
+    """
     segs = segments(name)
     if not segs:
         return False
@@ -461,16 +703,38 @@ def style_writable(name: str, styles: Sequence[int] = (0, 1, 2, 3)) -> bool:
 
 
 def name_bit(key: int, name: str) -> int:
-    """Lettura V2 (e V2b): ``prf_bit(K, "name", norm(n))``."""
+    """Reads the bit of a name with V2 (and V2b): ``prf_bit(K, "name", norm(n))``.
+
+    Args:
+        key: Secret key of the watermark.
+        name: The name.
+
+    Returns:
+        ``0`` or ``1``.
+    """
     return prf_bit(key, "name", normalize_name(name))
 
 
 def name_bits(key: int, name: str, n: int = 1) -> int:
-    """Lettura V2 con ``names.bits_per_name = n`` (MD27): valore a ``n`` bit dall'ultimo byte di
-    ``prf(K, "name", norm(n))``. Con ``n = 1`` è ``name_bit``; con ``n = 2`` il bit alto (prima
-    posizione del nome) è ``name_bit`` e il bit basso (seconda posizione) è il bit successivo
-    dello stesso byte: i due bit meno significativi, così la prima posizione legge lo stesso bit
-    della V2 a 1 bit (scelta confermata da Ivan il 18 novembre)."""
+    """Reads the value of a name with V2 and ``names.bits_per_name = n`` (MD27).
+
+    The value has ``n`` bits taken from the last byte of ``prf(K, "name", norm(n))``. With
+    ``n = 1`` it is ``name_bit``; with ``n = 2`` the high bit (first position of the name) is
+    ``name_bit`` and the low bit (second position) is the next bit of the same byte: the two least
+    significant bits, so that the first position reads the same bit as V2 at 1 bit (choice
+    confirmed by Ivan on 18 November).
+
+    Args:
+        key: Secret key of the watermark.
+        name: The name.
+        n: Number of bits.
+
+    Returns:
+        The value, in ``[0, 2**n)``.
+
+    Raises:
+        ValueError: If ``n`` is not in ``BITS_PER_NAME``.
+    """
     if n not in BITS_PER_NAME:
         raise ValueError(f"names.bits_per_name must be one of {BITS_PER_NAME}: {n}")
     byte = prf(key, "name", normalize_name(name))[-1]
@@ -480,17 +744,30 @@ def name_bits(key: int, name: str, n: int = 1) -> int:
 
 
 def name_slot(key: int, name: str, b: int) -> int:
-    """Indirizzo V2b: ``prf_int(K, "name-slot", norm(n)) mod B``."""
+    """Returns the address of a name with V2b: ``prf_int(K, "name-slot", norm(n)) mod B``.
+
+    Args:
+        key: Secret key of the watermark.
+        name: The name.
+        b: Codeword length ``B``.
+
+    Returns:
+        A position in ``[0, B)``.
+    """
     return prf_int(key, "name-slot", normalize_name(name)) % b
 
 
-# ---------------------------------------------------------------------- suffissi V1 (§4.2 punto 4)
-
-
 def type_suffix(value: Optional[ast.AST]) -> str:
-    """Suffisso per estendere un nome di una parola (V1, §4.2 punto 4), dal valore del primo
-    binding se letterale o costruttore: ``int`` → ``count``, ``float`` → ``val``, ``str`` →
-    ``str``, ``list`` → ``list``, ``dict`` → ``map``, ``bool`` → ``flag``, altrimenti ``val``."""
+    """Returns the suffix to extend a one-word name (V1, §4.2 point 4).
+
+    Args:
+        value: Value of the first binding, or ``None``.
+
+    Returns:
+        From a literal or a constructor: ``int`` gives ``count``, ``float`` gives ``val``,
+        ``str`` gives ``str``, ``list`` gives ``list``, ``dict`` gives ``map``, ``bool`` gives
+        ``flag``; anything else gives ``val``.
+    """
     if isinstance(value, ast.Constant):
         v = value.value
         if isinstance(v, bool):
@@ -513,7 +790,16 @@ def type_suffix(value: Optional[ast.AST]) -> str:
 
 
 def first_binding_value(index: AstIndex, site: NameSite) -> Optional[ast.AST]:
-    """Valore assegnato dal primo binding della variabile (``None`` se non è un'assegnazione)."""
+    """Returns the value assigned by the first binding of a variable.
+
+    Args:
+        index: Index of the module.
+        site: The variable.
+
+    Returns:
+        The value of the ``Assign``, ``AnnAssign`` or ``NamedExpr`` whose target is the first
+        binding; ``None`` otherwise or if the position is unknown.
+    """
     if site.position < 0:
         return None
     node = index.order[site.position]
@@ -523,18 +809,21 @@ def first_binding_value(index: AstIndex, site: NameSite) -> Optional[ast.AST]:
     return None
 
 
-# ---------------------------------------------------------------------- validità e proponenti
-
 _SNAKE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
-# Parole chiave «soft» fissate a mano: ``keyword.softkwlist`` non esiste in Python 3.9 e la validità
-# di un nome non deve dipendere dalla versione dell'interprete.
 _RESERVED = frozenset(keyword.kwlist) | frozenset({"match", "case", "type", "_"})
 _BUILTINS = frozenset(builtins.__dict__)
 
 
 def identifiers_in(tree: ast.AST) -> set[str]:
-    """Tutti gli identificatori del modulo: nomi, parametri, attributi, ``def``/``class``,
-    ``import``, argomenti con nome, ``global``/``nonlocal``."""
+    """Collects all the identifiers of a tree.
+
+    Args:
+        tree: The tree.
+
+    Returns:
+        Names, parameters, attributes, ``def``/``class`` names, imported names (with every part of
+        a dotted name), keyword arguments, ``global``/``nonlocal`` names.
+    """
     out: set[str] = set()
     for node in iter_preorder(tree):
         if isinstance(node, ast.Name):
@@ -556,10 +845,23 @@ def identifiers_in(tree: ast.AST) -> set[str]:
 
 
 def valid_new_name(candidate: str, original: str, used: set[str], snake: bool = True) -> bool:
-    """Validità di un nome nuovo (§3.6.4): identificatore, ``snake_case`` (solo V2/V2b),
-    ``len ≥ 2``, non riservato, non builtin, non in ``used`` (i nomi in conflitto nello scope della
-    variabile, §3.6.4 [v1.2.1]: li calcola ``embed._ScopeNames``), diverso dall'originale, non
-    termina con ``_`` e non inizia con ``_``; mai ``self``/``cls`` (resta un sito dei nomi)."""
+    """Checks the validity of a new name (§3.6.4).
+
+    Args:
+        candidate: The new name.
+        original: The current name of the variable.
+        used: Names in conflict in the scope of the variable (§3.6.4, version 1.2.1; computed by
+            ``embed._ScopeNames``).
+        snake: Whether the name must be ``snake_case`` (only V2/V2b).
+
+    Returns:
+        ``True`` if the candidate is an identifier, in ``snake_case`` when required, at least 2
+        characters long, not a reserved word (soft keywords ``match``, ``case``, ``type`` and
+        ``_`` are fixed by hand, because ``keyword.softkwlist`` does not exist in Python 3.9 and
+        validity must not depend on the interpreter), not a builtin, not in ``used``, different
+        from the original, does not start or end with ``_``, and is not ``self``/``cls`` (which
+        stay sites of the names).
+    """
     return (
         candidate.isidentifier()
         and (not snake or _SNAKE.fullmatch(candidate) is not None)
@@ -575,8 +877,16 @@ def valid_new_name(candidate: str, original: str, used: set[str], snake: bool = 
 
 
 def _scope_identifiers(tree: ast.Module, function_name: str) -> set[str]:
-    """Identificatori delle funzioni di primo livello (anche metodi) chiamate ``function_name``;
-    tutto il modulo se ``function_name`` è vuoto o non si trova."""
+    """Collects the identifiers of the functions with a given name.
+
+    Args:
+        tree: The module.
+        function_name: Name of the functions (top-level functions and methods alike).
+
+    Returns:
+        The identifiers of all the functions with that name; those of the whole module if
+        ``function_name`` is empty or no function has it.
+    """
     if not function_name:
         return identifiers_in(tree)
     out: set[str] = set()
@@ -590,30 +900,46 @@ def _scope_identifiers(tree: ast.Module, function_name: str) -> set[str]:
 
 @lru_cache(maxsize=256)
 def _scope_identifiers_of(code: str, function_name: str) -> frozenset[str]:
-    """``_scope_identifiers`` dal sorgente, con cache: l'inserimento chiede candidati per molte
-    variabili dello stesso codice (solo tempo, il risultato è lo stesso)."""
+    """Returns ``_scope_identifiers`` of a source code, with a cache.
+
+    The embedding asks for candidates for many variables of the same code; the cache saves time
+    only, the result is the same.
+
+    Args:
+        code: Python source code.
+        function_name: Name of the functions.
+
+    Returns:
+        The identifiers.
+    """
     return frozenset(_scope_identifiers(ast.parse(code), function_name))
 
 
 class Proposer(Protocol):
-    """Proponente di nomi alternativi (§3.6.4), deterministico."""
+    """Deterministic proposer of alternative names (§3.6.4)."""
 
-    def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]: ...
+    def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
+        """Proposes new names for a variable.
+
+        Args:
+            code: Python source code.
+            function_name: Name of the function of the variable; ``""`` for a module variable.
+            var_name: Current name of the variable.
+            k: Number of candidates requested.
+
+        Returns:
+            At most ``k`` candidates, in order of preference.
+        """
+        ...
 
 
 SUFFIXES = ("value", "val", "item", "list", "count", "idx", "tmp", "res")
 PREFIXES = ("cur_", "new_", "the_")
-#: Suffissi aggiuntivi, usati solo quando si chiedono più di ``BASE_CANDIDATES`` candidati (cioè
-#: quando nessuno dei primi ha il bit giusto; l'inserimento chiede allora ``MAX_CANDIDATES``).
-#: Lista di §3.6.4 [v1.2.3] (nessun suffisso che indichi un tipo).
 EXTRA_SUFFIXES = (
     "data", "num", "obj", "out", "buf", "acc", "elem", "key", "ref", "part", "size", "info",
     "entry", "seq", "base", "step", "last", "orig", "var", "cur", "next", "prev", "total", "new",
 )  # fmt: skip
-#: Suffissi del tipo (§4.2 punto 4), nell'ordine di ``type_suffix``.
 TYPE_SUFFIXES = ("count", "val", "str", "list", "map", "flag")
-#: MD20: suffissi provati in ordine, dopo quello dal tipo, quando la resa richiesta non è
-#: scrivibile per il contesto (conflitto con un nome, parola riservata, builtin) nel canale a stili.
 RETRY_SUFFIXES = tuple(dict.fromkeys((*TYPE_SUFFIXES, *SUFFIXES, *EXTRA_SUFFIXES)))
 BASE_CANDIDATES = 8
 MAX_CANDIDATES = 32
@@ -621,21 +947,40 @@ MAX_CANDIDATES = 32
 
 @lru_cache(maxsize=1)
 def synonyms() -> dict[str, tuple[str, ...]]:
-    """Dizionario fisso ``multimark/data/name_synonyms.json`` (nome normalizzato → sinonimi)."""
+    """Loads the fixed dictionary ``multimark/data/name_synonyms.json``.
+
+    Returns:
+        For each normalized name, its synonyms; keys that start with ``_`` are skipped.
+    """
     path = Path(__file__).with_name("data") / "name_synonyms.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     return {k: tuple(v) for k, v in data.items() if not k.startswith("_")}
 
 
 class StaticProposer:
-    """Ripiego non neurale (§3.6.4). Candidati, in quest'ordine: (1) sinonimi di ``norm(n)`` dal
-    dizionario fisso; (2) ``norm(n) + "_" + suffisso``; (3) prefisso + ``norm(n)``; (4) solo con
-    ``k > BASE_CANDIDATES``, ``norm(n) + "_" + suffisso`` con ``EXTRA_SUFFIXES``. Restituisce i
-    primi ``k`` candidati validi (§3.6.4) rispetto ai nomi delle funzioni ``function_name`` del
-    codice (per ``function_name == ""``, la variabile di modulo: tutti i nomi del modulo); il
-    controllo completo di scope lo rifà l'inserimento."""
+    """Non-neural fallback proposer (§3.6.4).
+
+    The candidates, in this order: (1) synonyms of ``norm(n)`` from the fixed dictionary; (2)
+    ``norm(n) + "_" + suffix``; (3) prefix + ``norm(n)``; (4) only with ``k > BASE_CANDIDATES``,
+    ``norm(n) + "_" + suffix`` with ``EXTRA_SUFFIXES``.
+    """
 
     def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
+        """Proposes new names for a variable.
+
+        Validity (§3.6.4) is checked against the names of the functions ``function_name`` of
+        the code (for ``function_name == ""``, a module variable: all the names of the module);
+        the embedding repeats the full scope check.
+
+        Args:
+            code: Python source code.
+            function_name: Name of the function of the variable; ``""`` for a module variable.
+            var_name: Current name of the variable.
+            k: Number of candidates requested.
+
+        Returns:
+            The first ``k`` valid candidates, without duplicates.
+        """
         base = normalize_name(var_name)
         raw = [*synonyms().get(base, ()), *(f"{base}_{s}" for s in SUFFIXES),
                *(f"{p}{base}" for p in PREFIXES)]  # fmt: skip
@@ -651,16 +996,11 @@ class StaticProposer:
         return out
 
 
-# ------------------------------------------------- suffissi filtrati per tipo (MD30, [v1.3.9])
-
-#: Valori di ``names.suffix_by_type`` (§3.11 [v1.3.9], MD30).
 SUFFIX_BY_TYPE_MODES = ("off", "on")
-#: Suffissi ammessi per ogni tipo, tipo ignoto compreso.
 NEUTRAL_SUFFIXES = frozenset(
     ("value", "val", "res", "tmp", "var", "ref", "cur", "new", "prev", "next", "last", "orig",
      "out")
 )  # fmt: skip
-#: Suffissi ammessi in più, per tipo dedotto (``deduce_type``).
 TYPED_SUFFIXES: dict[str, frozenset[str]] = {
     "int": frozenset(("count", "num", "size", "total", "step", "acc")),
     "index": frozenset(("idx", "count", "num", "step")),
@@ -672,7 +1012,6 @@ TYPED_SUFFIXES: dict[str, frozenset[str]] = {
     "element": frozenset(("item", "elem", "entry", "key")),
     "bool": frozenset(),
 }
-#: Parole di tipo: se il nome normalizzato ne contiene una, sono ammessi solo i suffissi neutri.
 TYPE_WORDS = frozenset(
     ("count", "list", "str", "map", "flag", "idx", "num", "size", "total", "dict", "set", "len",
      "cnt", "arr", "lst")
@@ -682,13 +1021,20 @@ _NAMED_CALL_TYPES = {"float": "float", "str": "str", "input": "str", "list": "li
                      "sorted": "list", "dict": "dict", "set": "set", "bool": "bool"}  # fmt: skip
 _STR_METHODS = frozenset(("strip", "rstrip", "lstrip", "lower", "upper", "join", "replace",
                           "format"))  # fmt: skip
-#: Prefisso escluso con ``names.suffix_by_type = on``.
 EXCLUDED_PREFIX = "the_"
 
 
 def value_type(value: Optional[ast.AST]) -> Optional[str]:
-    """Tipo di un valore dal solo codice letto (MD30): letterali, comprehension, ``not``/confronti
-    e chiamate note; ``None`` se non si deduce."""
+    """Deduces the type of a value from the code alone (MD30).
+
+    Args:
+        value: The value, or ``None``.
+
+    Returns:
+        ``"int"``, ``"float"``, ``"str"``, ``"bool"``, ``"list"``, ``"dict"`` or ``"set"`` from
+        literals, comprehensions, ``not`` and comparisons, and known calls and methods; ``None``
+        if it cannot be deduced.
+    """
     if isinstance(value, ast.Constant):
         v = value.value
         if isinstance(v, bool):
@@ -725,9 +1071,17 @@ def value_type(value: Optional[ast.AST]) -> Optional[str]:
 
 
 def deduce_type(index: AstIndex, site: NameSite) -> Optional[str]:
-    """Tipo della variabile sito (MD30): ``index`` per il bersaglio di ``for … in range(…)``,
-    ``element`` per il bersaglio di un altro ``for``, altrimenti il tipo del valore del primo
-    binding (``value_type``); ``None`` (ignoto) se non si deduce."""
+    """Deduces the type of a variable that is a site (MD30).
+
+    Args:
+        index: Index of the module.
+        site: The variable.
+
+    Returns:
+        ``"index"`` for the target of ``for … in range(…)``, ``"element"`` for the target of
+        another ``for``, otherwise the type of the value of the first binding (``value_type``);
+        ``None`` (unknown) if it cannot be deduced.
+    """
     if site.position >= 0:
         node = index.order[site.position]
         parent = index.parent_of(node)
@@ -740,8 +1094,16 @@ def deduce_type(index: AstIndex, site: NameSite) -> Optional[str]:
 
 
 def allowed_suffixes(var_name: str, typ: Optional[str]) -> frozenset[str]:
-    """Suffissi ammessi per ``var_name`` col tipo ``typ`` (MD30): i neutri, più quelli del tipo se
-    il tipo è noto e il nome normalizzato non contiene già una parola di tipo."""
+    """Returns the suffixes allowed for a variable and its type (MD30).
+
+    Args:
+        var_name: Name of the variable.
+        typ: Deduced type, or ``None``.
+
+    Returns:
+        The neutral suffixes, plus those of the type when the type is known and the normalized
+        name does not already contain a type word.
+    """
     words = set(normalize_name(var_name).split("_"))
     if typ is None or words & TYPE_WORDS:
         return NEUTRAL_SUFFIXES
@@ -749,10 +1111,18 @@ def allowed_suffixes(var_name: str, typ: Optional[str]) -> frozenset[str]:
 
 
 def filter_by_type(candidates: Sequence[str], var_name: str, typ: Optional[str]) -> list[str]:
-    """Candidati ammessi da ``names.suffix_by_type = on`` (MD30), nello stesso ordine: un
-    candidato ``norm(n) + "_" + suffisso`` resta solo se il suffisso è fra ``allowed_suffixes``;
-    un candidato con il prefisso ``the_`` non resta mai; gli altri (sinonimi, ``cur_``, ``new_``)
-    restano."""
+    """Keeps the candidates allowed by ``names.suffix_by_type = on`` (MD30), in the same order.
+
+    Args:
+        candidates: Candidate names.
+        var_name: Name of the variable.
+        typ: Deduced type, or ``None``.
+
+    Returns:
+        A candidate ``norm(n) + "_" + suffix`` stays only if the suffix is in
+        ``allowed_suffixes``; a candidate with the prefix ``the_`` never stays; the others
+        (synonyms, ``cur_``, ``new_``) stay.
+    """
     base = normalize_name(var_name)
     ok = allowed_suffixes(var_name, typ)
     out = []
@@ -768,8 +1138,14 @@ def filter_by_type(candidates: Sequence[str], var_name: str, typ: Optional[str])
 
 
 def without_excluded_prefix(candidates: Sequence[str]) -> list[str]:
-    """Elenco completo di ripiego con ``names.suffix_by_type = on`` (MD30, regola (a)): i
-    candidati di sempre, senza il prefisso ``the_`` (regola (b))."""
+    """Returns the full fallback list with ``names.suffix_by_type = on`` (MD30, rule (a)).
+
+    Args:
+        candidates: Candidate names.
+
+    Returns:
+        The usual candidates without those with the prefix ``the_`` (rule (b)).
+    """
     return [c for c in candidates if not c.startswith(EXCLUDED_PREFIX)]
 
 

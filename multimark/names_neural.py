@@ -1,24 +1,41 @@
-"""Proponente neurale dei nomi (PIPELINE_metodo.md §3.6.4, §P3 punto 1; MD31).
+"""Neural proposer of the names (deviation MD31 from the MCSS paper).
 
-``NeuralProposer`` chiede a un modello chat (base ``Qwen/Qwen2.5-Coder-0.5B-Instruct``) un elenco di
-nomi alternativi per una variabile. Regole:
+Reference: §3.6.4 and point 1 of phase P3 of ``PIPELINE_metodo.md`` (the specification of the
+method); MD31 is listed in ``docs/mcss_deviations.md``.
 
-- prompt di §3.6.4: messaggio di sistema con il numero di nomi richiesti (``N_CANDIDATES = 16``,
-  scelta di Ivan del 21 novembre per ``names.bits_per_name = 2``) e messaggio utente con il codice
-  della funzione, la variabile evidenziata come ``<<var_name>>`` e la riga
+``NeuralProposer`` asks a chat model (default ``Qwen/Qwen2.5-Coder-0.5B-Instruct``) for a list
+of alternative names for a variable. Rules:
+
+- prompt of §3.6.4: a system message with the number of requested names (``N_CANDIDATES =
+  16``, chosen by Ivan on 21 November for ``names.bits_per_name = 2``) and a user message with
+  the code of the function, the variable highlighted as ``<<var_name>>`` and the line
   ``Variable to rename: var_name``;
-- decodifica greedy, ``MAX_NEW_TOKENS`` token nuovi; si tengono solo gli identificatori validi
-  (§3.6.4, ``names.valid_new_name`` rispetto ai nomi della funzione), nell'ordine del modello;
-- il codice del prompt è quello **normalizzato** (``ast.unparse``: niente commenti né spaziature),
-  e la cache è per (codice normalizzato, funzione, variabile): a parità di codice letto i candidati
-  sono gli stessi, chiamata dopo chiamata e worker dopo worker;
-- il modello si carica una volta sola, alla prima richiesta (``shared_proposer`` per il worker);
-- il ripiego su ``StaticProposer`` lo fa l'inserimento (``embed._choose_name``): se nessun
-  candidato neurale ha i bit giusti, per quel nome si usano i candidati statici, e il registro conta
-  il nome in ``n_names_neural_fallback``.
+- greedy decoding, ``MAX_NEW_TOKENS`` new tokens; only valid identifiers are kept (§3.6.4,
+  ``names.valid_new_name`` against the names of the function), in the order of the model;
+- the code of the prompt is the **normalized** one (``ast.unparse``: no comments or spacing),
+  and the cache is per (normalized code, function, variable): for the same code read, the
+  candidates are the same, call after call and worker after worker;
+- the model is loaded only once, at the first request (``shared_proposer`` per worker);
+- the fallback to ``StaticProposer`` is done by the embedding (``embed._choose_name``): if no
+  neural candidate has the right bits, the static candidates are used for that name, and the
+  log counts the name in ``n_names_neural_fallback``.
 
-La lettura non usa il modello: il bit viene dal nome (``names.name_bits``). ``torch`` e
-``transformers`` servono solo per ``HFGenerator`` (extra ``[neural]``) e si importano lì.
+Reading does not use the model: the bit comes from the name (``names.name_bits``). ``torch``
+and ``transformers`` are needed only by ``HFGenerator`` (extra ``[neural]``) and are imported
+there.
+
+Attributes:
+    DEFAULT_MODEL: Hugging Face identifier of the default model.
+    N_CANDIDATES: Names requested from the model per variable (§3.6.4 says 8; 16 for
+        ``bits_per_name = 2``, MD31).
+    MAX_NEW_TOKENS: Token budget of a generation; §3.6.4 sets 64 tokens for 8 names, and with
+        16 names the budget doubles (MD31).
+    SYSTEM_PROMPT: System message, with ``{k}`` for the number of names.
+    CACHE_SIZE: Largest number of entries of the cache of a proposer.
+    BATCH_SIZE: Prompts per call to the model (a code with more variables is split into
+        consecutive batches).
+    Messages: Chat messages ``[{"role": ..., "content": ...}, ...]``.
+    Generator: Function from a batch of chat messages to one generated text per prompt.
 """
 
 from __future__ import annotations
@@ -35,19 +52,15 @@ from multimark._astindex import FUNCTION_TYPES, AstIndex, iter_preorder
 from multimark.names import _scope_identifiers_of, name_sites, valid_new_name
 
 DEFAULT_MODEL = "Qwen/Qwen2.5-Coder-0.5B-Instruct"
-#: Nomi chiesti al modello per variabile (§3.6.4 ne dice 8; 16 per ``bits_per_name = 2``, MD31).
 N_CANDIDATES = 16
-#: §3.6.4 fissa 64 token per 8 nomi; con 16 nomi il budget raddoppia (MD31).
 MAX_NEW_TOKENS = 128
 SYSTEM_PROMPT = (
     "You rename one variable in Python code. Answer with a JSON list of {k} alternative "
     "snake_case names, most natural first, no explanations."
 )
 CACHE_SIZE = 200_000
-#: prompt per chiamata al modello (un codice con più variabili si divide in lotti consecutivi)
 BATCH_SIZE = 32
 
-#: Messaggi chat ``[{"role": ..., "content": ...}, ...]`` → testo generato.
 Messages = list[dict[str, str]]
 Generator = Callable[[Sequence[Messages]], list[str]]
 
@@ -55,13 +68,29 @@ _QUOTED = re.compile(r"[\"']([A-Za-z_][A-Za-z0-9_]*)[\"']")
 
 
 def normalize_code(code: str) -> str:
-    """Codice normalizzato della chiave di cache e del prompt: ``ast.unparse`` del modulo."""
+    """Normalizes code for the cache key and the prompt.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        ``ast.unparse`` of the module.
+    """
     return ast.unparse(ast.parse(code))
 
 
 def _function_node(tree: ast.Module, function_name: str, var_name: str) -> Optional[ast.AST]:
-    """La prima funzione ``function_name`` che usa ``var_name`` (altrimenti la prima con quel nome);
-    ``None`` per le variabili di modulo (``function_name == ""``) o se non si trova."""
+    """Finds the function of a variable.
+
+    Args:
+        tree: The module.
+        function_name: Name of the function; ``""`` for a module variable.
+        var_name: Name of the variable.
+
+    Returns:
+        The first function ``function_name`` that uses ``var_name`` (as a name or a parameter),
+        otherwise the first one with that name; ``None`` for module variables or if there is none.
+    """
     if not function_name:
         return None
     first = None
@@ -77,7 +106,16 @@ def _function_node(tree: ast.Module, function_name: str, var_name: str) -> Optio
 
 
 def _binds_locally(fn: ast.AST, var_name: str) -> bool:
-    """La funzione (o lambda) ha un parametro o un binding ``var_name`` senza ``global``."""
+    """Checks whether a function binds a name locally.
+
+    Args:
+        fn: A function or ``lambda`` node.
+        var_name: The name.
+
+    Returns:
+        ``True`` if the function has a parameter ``var_name``, or stores or deletes ``var_name``
+        without declaring it ``global`` or ``nonlocal``.
+    """
     args = fn.args  # type: ignore[attr-defined]
     params = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
     if any(a is not None and a.arg == var_name for a in params):
@@ -98,8 +136,17 @@ def _binds_locally(fn: ast.AST, var_name: str) -> bool:
 
 
 def _occurrences(scope: ast.AST, var_name: str, module: bool) -> list[ast.AST]:
-    """``Name`` e parametri ``var_name`` in ``scope``; per una variabile di modulo si saltano le
-    funzioni che hanno un loro ``var_name`` locale (sono altre variabili)."""
+    """Collects the occurrences of a variable in a scope.
+
+    Args:
+        scope: Function or module node.
+        var_name: Name of the variable.
+        module: ``True`` for a module variable: functions and ``lambda`` that bind their own local
+            ``var_name`` are skipped, since that is another variable.
+
+    Returns:
+        The ``Name`` and parameter nodes named ``var_name``.
+    """
     out: list[ast.AST] = []
     stack = [scope]
     while stack:
@@ -119,8 +166,18 @@ def _occurrences(scope: ast.AST, var_name: str, module: bool) -> list[ast.AST]:
 
 
 def highlighted_source(normalized: str, function_name: str, var_name: str) -> str:
-    """Sorgente della funzione (o del modulo, per una variabile di modulo) dal codice normalizzato,
-    con ogni occorrenza della variabile (``Name`` e parametri) scritta ``<<var_name>>``."""
+    """Returns the source of the function of a variable, with the variable highlighted.
+
+    Args:
+        normalized: Normalized code.
+        function_name: Name of the function; ``""`` for a module variable.
+        var_name: Name of the variable.
+
+    Returns:
+        The lines of the function (decorators included), or the whole module for a module
+        variable, with each occurrence of the variable (``Name`` and parameters) written
+        ``<<var_name>>``. Columns are UTF-8 byte offsets, as given by ``ast``.
+    """
     tree = ast.parse(normalized)
     node = _function_node(tree, function_name, var_name)
     lines = normalized.split("\n")
@@ -138,14 +195,24 @@ def highlighted_source(normalized: str, function_name: str, var_name: str) -> st
     for lineno, cols in spots.items():
         raw = lines[lineno - 1].encode("utf-8")
         width = len(var_name.encode("utf-8"))
-        for col in sorted(cols, reverse=True):  # offset in byte UTF-8 (ast)
+        for col in sorted(cols, reverse=True):
             raw = raw[:col] + b"<<" + raw[col : col + width] + b">>" + raw[col + width :]
         lines[lineno - 1] = raw.decode("utf-8")
     return "\n".join(lines[first - 1 : last])
 
 
 def build_messages(normalized: str, function_name: str, var_name: str, k: int) -> Messages:
-    """Prompt chat di §3.6.4 per una variabile."""
+    """Builds the chat prompt of §3.6.4 for a variable.
+
+    Args:
+        normalized: Normalized code.
+        function_name: Name of the function; ``""`` for a module variable.
+        var_name: Name of the variable.
+        k: Number of names requested.
+
+    Returns:
+        The system message and the user message.
+    """
     source = highlighted_source(normalized, function_name, var_name)
     return [
         {"role": "system", "content": SYSTEM_PROMPT.format(k=k)},
@@ -154,8 +221,16 @@ def build_messages(normalized: str, function_name: str, var_name: str, k: int) -
 
 
 def parse_names(text: str) -> list[str]:
-    """Nomi dalla risposta del modello: la lista JSON se si legge; altrimenti (per esempio troncata
-    da ``MAX_NEW_TOKENS``) le stringhe fra virgolette che sono identificatori, nell'ordine."""
+    """Extracts the names from the answer of the model.
+
+    Args:
+        text: Generated text.
+
+    Returns:
+        The strings of the first JSON list, if it can be read; otherwise (for example when the
+        answer is truncated by ``MAX_NEW_TOKENS``) the quoted strings that are identifiers, in
+        order.
+    """
     start = text.find("[")
     if start >= 0:
         end = text.find("]", start)
@@ -170,19 +245,32 @@ def parse_names(text: str) -> list[str]:
 
 
 def batch_variables(normalized: str) -> list[tuple[str, str]]:
-    """(funzione, variabile) di tutti i siti dei nomi possibili nel codice, con le opzioni più
-    larghe (parametri, variabili di modulo, nomi di una lettera): un insieme che comprende i siti di
-    ogni configurazione, ordinato."""
+    """Lists all the possible name sites of a code, with the widest options.
+
+    The options include parameters, module variables and one-letter names, so the set contains the
+    sites of every configuration.
+
+    Args:
+        normalized: Normalized code.
+
+    Returns:
+        The sorted ``(function, variable)`` pairs.
+    """
     index = AstIndex.from_code(normalized)
     sites = name_sites(index, include_params=True, module_level=True, single_letter="extend_all")
     return sorted({(s.unit.name, s.name) for s in sites})
 
 
 class NeuralProposer:
-    """Proponente neurale (§3.6.4). ``generate`` riceve un lotto di prompt chat e restituisce un
-    testo per prompt; di default ``HFGenerator(model)``, creato alla prima richiesta."""
+    """Neural proposer of names (§3.6.4).
 
-    #: dimensione dell'elenco neurale; l'inserimento lo usa al posto dei passi 8 → 32 statici
+    Attributes:
+        n_candidates: Size of the neural list; the embedding uses it instead of the static steps
+            from 8 to 32 candidates.
+        model: Identifier of the model.
+        n_generated: Number of prompts sent to the model (answers from the cache do not count).
+    """
+
     n_candidates = N_CANDIDATES
 
     def __init__(
@@ -191,33 +279,54 @@ class NeuralProposer:
         generate: Optional[Generator] = None,
         n_candidates: int = N_CANDIDATES,
     ) -> None:
+        """Initializes the proposer, without loading the model.
+
+        Args:
+            model: Identifier of the model.
+            generate: Function that receives a batch of chat prompts and returns one text per
+                prompt; by default ``HFGenerator(model)``, created at the first request.
+            n_candidates: Number of names requested per variable.
+        """
         self.model = model
         self.n_candidates = n_candidates
         self._generate = generate
         self._cache: OrderedDict[tuple[str, str, str], tuple[str, ...]] = OrderedDict()
-        #: numero di prompt mandati al modello (le risposte in cache non contano)
         self.n_generated = 0
 
     @property
     def generator(self) -> Generator:
+        """Generation function, creating ``HFGenerator(model)`` at the first use."""
         if self._generate is None:
             self._generate = HFGenerator(self.model)
         return self._generate
 
     def _raw(self, code: str, function_name: str, var_name: str) -> tuple[str, ...]:
+        """Returns the raw names proposed by the model for a variable, with a cache.
+
+        There is one batch per code: all the variables of the normalized code
+        (``batch_variables``), in a fixed order. The batch depends only on the code, so the
+        answer of the model to each prompt (padding included) also depends only on the code, not
+        on key, message or configuration. A variable outside that set gets a prompt of its own.
+        The answers of the whole batch are cached; the oldest entries are dropped beyond
+        ``CACHE_SIZE``.
+
+        Args:
+            code: Python source code.
+            function_name: Name of the function; ``""`` for a module variable.
+            var_name: Name of the variable.
+
+        Returns:
+            The names parsed from the answer, in the order of the model.
+        """
         normalized = normalize_code(code)
         key = (normalized, function_name, var_name)
         hit = self._cache.get(key)
         if hit is not None:
             self._cache.move_to_end(key)
             return hit
-        # Un lotto per codice: tutte le variabili del codice normalizzato (``batch_variables``), in
-        # ordine fisso. Il lotto dipende solo dal codice, quindi anche la risposta del modello a
-        # ogni prompt (riempimento compreso) dipende solo dal codice, non da chiave, messaggio o
-        # configurazione.
         wanted = batch_variables(normalized)
         if (function_name, var_name) not in wanted:
-            wanted = [(function_name, var_name)]  # fuori dall'insieme: prompt da solo
+            wanted = [(function_name, var_name)]
         prompts = [build_messages(normalized, f, v, self.n_candidates) for f, v in wanted]
         texts: list[str] = []
         for i in range(0, len(prompts), BATCH_SIZE):
@@ -234,8 +343,19 @@ class NeuralProposer:
         return out
 
     def propose(self, code: str, function_name: str, var_name: str, k: int = 8) -> list[str]:
-        """I primi ``k`` nomi validi (§3.6.4) proposti dal modello, senza duplicati; il controllo
-        completo di scope lo rifà l'inserimento, come per ``StaticProposer``."""
+        """Proposes new names for a variable.
+
+        As for ``StaticProposer``, the embedding repeats the full scope check.
+
+        Args:
+            code: Python source code.
+            function_name: Name of the function; ``""`` for a module variable.
+            var_name: Current name of the variable.
+            k: Number of candidates requested.
+
+        Returns:
+            The first ``k`` valid names (§3.6.4) proposed by the model, without duplicates.
+        """
         used = set(_scope_identifiers_of(code, function_name))
         out: list[str] = []
         for cand in self._raw(code, function_name, var_name):
@@ -247,20 +367,37 @@ class NeuralProposer:
 
 
 class HFGenerator:
-    """Generazione greedy con ``transformers`` (extra ``[neural]``), un lotto di prompt per chiamata
-    con riempimento a sinistra. A parità di lotto e di macchina la risposta è la stessa; il lotto lo
-    fissa ``NeuralProposer`` dal solo codice."""
+    """Greedy generation with ``transformers`` (extra ``[neural]``).
+
+    One batch of prompts per call, with left padding. For the same batch and machine the answer is
+    the same; the batch is fixed by ``NeuralProposer`` from the code alone.
+
+    Attributes:
+        torch: The ``torch`` module, imported on construction.
+        device: Device of the model.
+        tokenizer: Tokenizer of the model.
+        model: The causal language model, in evaluation mode.
+    """
 
     def __init__(self, model: str, device: Optional[str] = None, dtype: str = "float32") -> None:
+        """Loads the tokenizer and the model.
+
+        The model is loaded with ``torch_dtype``, not ``dtype``: with transformers 4.46.3 (the
+        ``posthoc`` environment of wm-bench) ``dtype`` reaches ``Qwen2ForCausalLM.__init__``
+        and gives a ``TypeError``, while newer versions still accept ``torch_dtype`` (with a
+        deprecation warning).
+
+        Args:
+            model: Identifier of the model.
+            device: Device; ``"cuda"`` if available, otherwise ``"cpu"``, when ``None``.
+            dtype: Name of the ``torch`` data type of the weights.
+        """
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.tokenizer = AutoTokenizer.from_pretrained(model)
-        # ``torch_dtype``, non ``dtype``: con transformers 4.46.3 (ambiente posthoc di wm-bench)
-        # ``dtype`` arriva a ``Qwen2ForCausalLM.__init__`` e dà TypeError; le versioni nuove
-        # accettano ancora ``torch_dtype`` (con un avviso di deprecazione)
         self.model = AutoModelForCausalLM.from_pretrained(model, torch_dtype=getattr(torch, dtype))
         self.model.to(self.device).eval()
         self.tokenizer.padding_side = "left"
@@ -268,6 +405,14 @@ class HFGenerator:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
     def __call__(self, batch: Sequence[Messages]) -> list[str]:
+        """Generates one answer per prompt of a batch.
+
+        Args:
+            batch: Chat prompts.
+
+        Returns:
+            The generated texts, without the prompts and the special tokens.
+        """
         if not batch:
             return []
         texts = [
@@ -291,6 +436,14 @@ class HFGenerator:
 
 @lru_cache(maxsize=4)
 def shared_proposer(model: str = DEFAULT_MODEL) -> NeuralProposer:
-    """Un ``NeuralProposer`` per modello e per processo (worker): modello e cache si condividono fra
-    tutte le chiamate di ``embed`` del worker."""
+    """Returns one ``NeuralProposer`` per model and per process (worker).
+
+    Model and cache are shared by all the calls of ``embed`` in the worker.
+
+    Args:
+        model: Identifier of the model.
+
+    Returns:
+        The shared proposer.
+    """
     return NeuralProposer(model)
