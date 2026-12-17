@@ -1,6 +1,9 @@
-"""Controllo delle matrici del codice compatto (PIPELINE_metodo.md §3.8 [v1.2.2]).
+"""Checks the matrices of the compact code (§3.8 of ``PIPELINE_metodo.md``, version 1.2.2).
 
-Uso::
+``PIPELINE_metodo.md`` is the specification of the method; version 1.2.2 of the specification
+introduced the ``dmin4`` matrix.
+
+Usage::
 
     python -m multimark.cli.codec_matrices --log docs/milestone_logs/P1_codec_matrices.txt
 """
@@ -28,6 +31,20 @@ from multimark.codec_check import (
 
 
 def report(samples: int, message_bits: int = 24, t: int = 2) -> str:
+    """Writes the report of the check of the two matrices.
+
+    For each matrix: its sha256 and minimum distance; for each number ``f`` of erasures, the
+    probability of a unique decoding and of a wrong message with one wrong vote, then the adoption
+    decision of ``dmin4``.
+
+    Args:
+        samples: Number of random cases for each ``f`` above ``EXACT_MAX_F``.
+        message_bits: Message length.
+        t: Parameter of the code (codeword length ``message_bits + 4t``).
+
+    Returns:
+        The report, ending with a newline.
+    """
     t0 = time.perf_counter()
     rows = {m: analyse(message_bits, t, m, samples) for m in MATRICES}
     lines = [
@@ -59,6 +76,17 @@ def report(samples: int, message_bits: int = 24, t: int = 2) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs the check and prints the report.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        SystemExit: If the file of ``--log`` already exists (logs are never overwritten).
+    """
     p = argparse.ArgumentParser(
         prog="multimark-codec-matrices", description=__doc__.splitlines()[0]
     )

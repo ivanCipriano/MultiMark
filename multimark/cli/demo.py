@@ -1,28 +1,65 @@
-"""Dimostratore da riga di comando (PIPELINE_metodo.md v1.3.18, P7.d; decisione N).
+"""Command-line demonstrator (step P7.d of the development plan; decision N).
 
-Tre sottocomandi su un file Python, con una delle tre configurazioni congelate in P6 come
-preimpostazione (``--preset``):
+Reference: version 1.3.18 of ``PIPELINE_metodo.md`` (the specification of the method). Three
+subcommands on a Python file, with one of the three configurations frozen in phase P6 of the
+benchmark as preset (``--preset``):
 
-- ``mark``: inserisce un messaggio di 24 bit e scrive il file marcato accanto all'originale
-  (``<nome>.marked.py``, o ``--output``); non sovrascrive mai l'originale né un file esistente.
-- ``verify``: rileva il marchio; con il messaggio atteso (``--message``) dà il punteggio
-  principale (``N_reg = 1``), la soglia congelata della configurazione e del modello
-  (``--model``) e la decisione ``score >= τ``; in ogni caso il messaggio della decodifica aperta,
-  se c'è.
-- ``show``: elenca i siti letti nel file marcato (funzione, canale, rango, bit) e stampa il diff
-  fra originale e marcato.
-- ``web``: avvia in locale (``127.0.0.1:8765``) la pagina Streamlit ``demo_web.py`` (extra
-  ``[demo]``), con le stesse funzioni di calcolo (``mark_code``, ``verify_code``, ``side_by_side``).
+- ``mark``: embeds a 24-bit message and writes the marked file next to the original
+  (``<name>.marked.py``, or ``--output``); it never overwrites the original nor an existing
+  file.
+- ``verify``: detects the mark; with the expected message (``--message``) it gives the main
+  score (``N_reg = 1``), the frozen threshold of the configuration and of the model
+  (``--model``) and the decision ``score >= τ``; in every case the message of the open
+  decoding, if any.
+- ``show``: lists the sites read in the marked file (function, channel, rank, bit) and prints
+  the diff between original and marked file.
+- ``web``: starts locally (``127.0.0.1:8765``) the Streamlit page ``demo_web.py`` (extra
+  ``[demo]``), with the same computing functions (``mark_code``, ``verify_code``,
+  ``side_by_side``).
 
-I file si leggono in ``utf-8-sig``: il BOM che PowerShell scrive con ``Out-File -Encoding utf8``
-non rende il codice illeggibile.
+Files are read as ``utf-8-sig``: the BOM that PowerShell writes with
+``Out-File -Encoding utf8`` does not make the code unreadable.
 
-La chiave (intero di 64 bit, decimale o ``0x…``) si legge da un file (``--key-file``) o da una
-variabile d'ambiente (``--key-env``, default ``MULTIMARK_KEY``), mai dalla riga di comando in
-chiaro; un file di chiave dentro il repository viene rifiutato.
+The key (64-bit integer, decimal or ``0x…``) is read from a file (``--key-file``) or from an
+environment variable (``--key-env``, default ``MULTIMARK_KEY``), never from the command line in
+clear; a key file inside the repository is refused.
 
-Il dimostratore usa solo l'API pubblica della libreria (``Config``, ``embed``, ``detect``): nessuna
-logica del metodo è qui. Esempi d'uso in ``README.md`` (sezione «Dimostratore»).
+The demonstrator uses only the public API of the library (``Config``, ``embed``, ``detect``):
+no logic of the method is here. Examples of use are in the demonstrator section of
+``README.md``.
+
+The computing functions (``mark_code``, ``verify_code``, ``site_rows``, ``side_by_side``,
+``unified_diff``) are pure, without I/O or Streamlit, and are used by the command line and by
+the web page; their results never contain the key.
+
+Attributes:
+    DEFAULT_KEY_ENV: Default environment variable of the key.
+    MESSAGE_BITS: Message length.
+    MARKED_SUFFIX: Suffix of the marked file before the extension.
+    DESCRIPTION: Description shown by ``--help`` (visible text, in English).
+    REPO_ROOT: Root of the repository of the library (with ``.git``): key files inside it
+        are refused.
+    PRESETS: The three configurations frozen in phase P6, by name.
+    MODELS: Models with a frozen threshold.
+    BOM: The byte order mark removed from the start of the code.
+    REASON_TEXT: Readable explanations of the failure reasons of the library (web page:
+        warnings, not tracebacks).
+    MESSAGE_HEX_DIGITS: Largest number of hexadecimal digits of the message of the web page.
+    DIFF_CSS: Style of a column of the side-by-side diff.
+    DIFF_BG: Background of the changed lines, by side.
+    WEB_SCRIPT: The Streamlit page.
+    WEB_KEY_FILE_ENV: Environment variable with which ``web`` tells the page the path of the
+        key file (never the key itself).
+    WEB_KEY_ENV_ENV: Environment variable with which ``web`` tells the page the name of the
+        variable of the key.
+    INSTALL_HINT: How to install the extra ``[demo]``.
+    _MCSS: Native hyperparameters (fields of ``Config``) of the frozen point of ``mcss``, as
+        the adapter of the wm-bench benchmark passes them with the library at ``b2b6c18``
+        (``message_bits`` = 24; ``registry_seed`` is used only for the decoys, which the
+        demonstrator does not use).
+    _MULTIMARK_BASE: Native hyperparameters of the base configuration of ``multimark``.
+    _PRUDENT: Native hyperparameters of the frozen point ``multimark_prudent``.
+    _HIGH_CAPACITY: Native hyperparameters of the frozen point ``multimark_high_capacity``.
 """
 
 from __future__ import annotations
@@ -46,20 +83,27 @@ from multimark.embed import embed
 DEFAULT_KEY_ENV = "MULTIMARK_KEY"
 MESSAGE_BITS = 24
 MARKED_SUFFIX = ".marked"
-# Descrizione di ``--help`` (testo visibile: in inglese).
 DESCRIPTION = (
     "MultiMark demonstrator: mark, verify and show a Python file with the frozen "
     "configurations, or start the local web page."
 )
-# Repository della libreria (radice con ``.git``): i file di chiave lì dentro sono rifiutati.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass(frozen=True)
 class Preset:
-    """Configurazione congelata in P6 (wm-bench ``configs/freeze/posthoc.yaml``, libreria
-    ``b2b6c18``) con le soglie congelate per modello (``docs/milestone_logs/P6_freeze_*.txt`` di
-    wm-bench, punteggio principale ``N_reg = 1``, decisione ``score >= τ``)."""
+    """Configuration frozen in phase P6, with the frozen thresholds per model.
+
+    The configuration comes from ``configs/freeze/posthoc.yaml`` of the wm-bench benchmark, with
+    the library at ``b2b6c18``; the thresholds from ``docs/milestone_logs/P6_freeze_*.txt`` of the
+    benchmark (main score ``N_reg = 1``, decision ``score >= τ``).
+
+    Attributes:
+        method: Name of the method in the benchmark (``mcss`` or ``multimark``).
+        config_hash: Hash of the configuration in the benchmark.
+        hparams: Fields of ``Config``.
+        thresholds: Frozen threshold ``τ`` by model.
+    """
 
     method: str
     config_hash: str
@@ -67,12 +111,14 @@ class Preset:
     thresholds: dict[str, float]
 
     def config(self) -> Config:
+        """Builds the configuration of the preset.
+
+        Returns:
+            The configuration.
+        """
         return Config(**self.hparams)
 
 
-# Iperparametri nativi (campi di ``Config``) dei tre punti congelati, come li passa l'adapter di
-# wm-bench con libreria b2b6c18 (``message_bits`` = 24; ``registry_seed`` serve solo per le esche,
-# che il dimostratore non usa).
 _MCSS = {
     "t": 2,
     "message_bits": 24,
@@ -141,11 +187,22 @@ MODELS = ("qwen25_coder_7b", "deepseek_coder_6p7b")
 
 
 class DemoError(Exception):
-    """Errore d'uso: messaggio su stderr e codice di uscita 2."""
+    """Usage error: message on stderr and exit code 2."""
 
 
-# ---------------------------------------------------------------------------- chiave e messaggio
 def parse_int(text: str, what: str) -> int:
+    """Parses a decimal or ``0x`` hexadecimal integer.
+
+    Args:
+        text: The text.
+        what: What the text is, for the error message.
+
+    Returns:
+        The integer.
+
+    Raises:
+        DemoError: If the text is not an integer.
+    """
     text = text.strip()
     try:
         return int(text, 16) if text.lower().startswith("0x") else int(text, 10)
@@ -154,6 +211,15 @@ def parse_int(text: str, what: str) -> int:
 
 
 def _inside(path: Path, root: Path) -> bool:
+    """Checks whether a path is inside a folder.
+
+    Args:
+        path: The path.
+        root: The folder.
+
+    Returns:
+        ``True`` if ``path`` is under ``root``.
+    """
     try:
         path.relative_to(root)
     except ValueError:
@@ -162,7 +228,20 @@ def _inside(path: Path, root: Path) -> bool:
 
 
 def read_key(key_file: Optional[Path], key_env: str, repo_root: Path = REPO_ROOT) -> int:
-    """Chiave dal file (se dato) o dalla variabile d'ambiente; mai stampata."""
+    """Reads the key from the file, if given, or from the environment variable; never prints it.
+
+    Args:
+        key_file: Key file, or ``None`` to read the environment variable.
+        key_env: Environment variable of the key.
+        repo_root: Root of the repository: key files inside it are refused.
+
+    Returns:
+        The key.
+
+    Raises:
+        DemoError: If the key file is inside the repository or missing, the variable is not set,
+            or the key is not an unsigned 64-bit integer.
+    """
     if key_file is not None:
         path = key_file.expanduser().resolve()
         if (repo_root / ".git").exists() and _inside(path, repo_root.resolve()):
@@ -181,8 +260,18 @@ def read_key(key_file: Optional[Path], key_env: str, repo_root: Path = REPO_ROOT
 
 
 def parse_message(text: str) -> str:
-    """Messaggio di 24 bit: stringa di 0/1 lunga 24, ``0x`` con al più 6 cifre esadecimali o
-    intero decimale in ``[0, 2^24)``; restituisce la stringa di bit."""
+    """Parses a 24-bit message.
+
+    Args:
+        text: A string of 24 zeros and ones, ``0x`` with at most 6 hexadecimal digits, or a
+            decimal integer in ``[0, 2^24)``.
+
+    Returns:
+        The message as a string of bits.
+
+    Raises:
+        DemoError: If the text is not an integer or does not fit in 24 bits.
+    """
     t = text.strip().replace("_", "")
     if len(t) == MESSAGE_BITS and set(t) <= {"0", "1"}:
         return t
@@ -193,23 +282,48 @@ def parse_message(text: str) -> str:
 
 
 def bits_hex(bits: str) -> str:
+    """Writes a string of bits followed by its hexadecimal value.
+
+    Args:
+        bits: The string of bits.
+
+    Returns:
+        The text.
+    """
     return f"{bits} (0x{int(bits, 2):06x})"
 
 
-# ---------------------------------------------------------------------------- calcolo
-# Funzioni pure, senza I/O né Streamlit, usate dalla riga di comando e dalla pagina web
-# (``demo_web.py``). I risultati non contengono mai la chiave.
 BOM = "﻿"
 
 
 def strip_bom(code: str) -> str:
-    """Toglie il BOM iniziale (``Out-File -Encoding utf8`` su Windows lo scrive)."""
+    """Removes the initial BOM (``Out-File -Encoding utf8`` writes it on Windows).
+
+    Args:
+        code: The code.
+
+    Returns:
+        The code without the BOM.
+    """
     return code[1:] if code.startswith(BOM) else code
 
 
 @dataclass(frozen=True)
 class MarkOutcome:
-    """Esito di ``mark_code``: ``code`` è il codice marcato (``None`` se l'inserimento fallisce)."""
+    """Result of ``mark_code``.
+
+    Attributes:
+        preset: Name of the preset.
+        message: The message, as 24 bits.
+        status: Status of the embedding.
+        reason: Reason of a failure or of a partial embedding, or ``None``.
+        code: The marked code; ``None`` if the embedding fails.
+        n_sites: Number of sites written.
+        codeword_length: Codeword length, or ``None``.
+        by_channel: Sites written per channel, only the channels with sites.
+        n_renamed: Number of renamed variables.
+        skipped_sites: Number of skipped sites.
+    """
 
     preset: str
     message: str
@@ -225,7 +339,25 @@ class MarkOutcome:
 
 @dataclass(frozen=True)
 class VerifyOutcome:
-    """Esito di ``verify_code``; punteggio, soglia e decisione solo con il messaggio atteso."""
+    """Result of ``verify_code``; score, threshold and decision only with the expected message.
+
+    Attributes:
+        preset: Name of the preset.
+        model: Model of the threshold.
+        status: Status of the detection.
+        reason: Reason of a failure, or ``None``.
+        n_sites: Number of sites read.
+        n_votes: Number of votes.
+        decoded: Message of the open decoding, or ``None``.
+        decode_status: Status of the decoding, or ``None``.
+        n_erasures: Number of erased bits, or ``None``.
+        expected: Expected message, or ``None``.
+        agreement: Agreement ``A`` with the expected message, or ``None``.
+        bits_correct: Number of message bits decoded correctly, or ``None``.
+        score: Main score, or ``None``.
+        threshold: Frozen threshold, or ``None``.
+        detected: Decision ``score >= τ``; ``None`` without the expected message.
+    """
 
     preset: str
     model: str
@@ -246,6 +378,14 @@ class VerifyOutcome:
 
 @dataclass(frozen=True)
 class SiteRow:
+    """A site read in a marked file.
+
+    Attributes:
+        function: Identifier of the function.
+        channel: Channel (``names_b1`` is the second bit of a name).
+        rank: Rank of the site, or ``None``.
+        bit: Voted bit; ``None`` if the name cannot be read.
+    """
     function: str
     channel: str
     rank: Optional[int]
@@ -254,8 +394,15 @@ class SiteRow:
 
 @dataclass(frozen=True)
 class DiffRow:
-    """Una riga del diff affiancato: numero e testo a sinistra (originale) e a destra (marcato);
-    ``tag`` è ``equal``, ``replace``, ``delete`` o ``insert`` (``difflib.SequenceMatcher``)."""
+    """A row of the side-by-side diff.
+
+    Attributes:
+        left_no: Line number on the left (original), or ``None`` for a missing line.
+        left: Text on the left.
+        right_no: Line number on the right (marked), or ``None`` for a missing line.
+        right: Text on the right.
+        tag: ``equal``, ``replace``, ``delete`` or ``insert`` (``difflib.SequenceMatcher``).
+    """
 
     left_no: Optional[int]
     left: str
@@ -265,7 +412,17 @@ class DiffRow:
 
 
 def mark_code(code: str, message: str, key: int, preset_name: str) -> MarkOutcome:
-    """Inserisce ``message`` (stringa di 24 bit) in ``code`` con la preimpostazione data."""
+    """Embeds a message into a code with a preset.
+
+    Args:
+        code: Python source code.
+        message: The message, as 24 bits.
+        key: Secret key.
+        preset_name: Name of the preset.
+
+    Returns:
+        The result; ``FAILED`` with reason ``empty`` for an empty code.
+    """
     code = strip_bom(code)
     if not code.strip():
         return MarkOutcome(preset_name, message, "FAILED", "empty", None, 0, None, {}, 0, 0)
@@ -286,8 +443,20 @@ def mark_code(code: str, message: str, key: int, preset_name: str) -> MarkOutcom
 
 
 def _detect(code: str, key: int, preset: Preset, message: Optional[str]) -> Any:
-    # Il messaggio atteso serve solo al punteggio: voti, siti e decodifica aperta non ne dipendono,
-    # quindi senza messaggio si passa un messaggio qualsiasi e il punteggio non si mostra.
+    """Runs the detection with a preset.
+
+    The expected message is used only by the score: votes, sites and open decoding do not depend
+    on it, so without a message any message is passed and the score is not shown.
+
+    Args:
+        code: Python source code.
+        key: Secret key.
+        preset: The preset.
+        message: Expected message, or ``None``.
+
+    Returns:
+        The result of ``detect``.
+    """
     expected = message if message is not None else "0" * MESSAGE_BITS
     return detect(code, expected, key, preset.config(), registry_sizes=(1,), method=preset.method)
 
@@ -295,7 +464,18 @@ def _detect(code: str, key: int, preset: Preset, message: Optional[str]) -> Any:
 def verify_code(
     code: str, key: int, preset_name: str, model: str, message: Optional[str] = None
 ) -> VerifyOutcome:
-    """Rileva il marchio; con ``message`` (24 bit) punteggio contro la soglia congelata."""
+    """Detects the mark; with a message, scores it against the frozen threshold.
+
+    Args:
+        code: Python source code.
+        key: Secret key.
+        preset_name: Name of the preset.
+        model: Model of the threshold.
+        message: Expected message as 24 bits, or ``None``.
+
+    Returns:
+        The result; ``FAILED`` with reason ``empty`` for an empty code.
+    """
     preset = PRESETS[preset_name]
     code = strip_bom(code)
     if not code.strip():
@@ -331,8 +511,16 @@ def verify_code(
 
 
 def site_rows(code: str, key: int, preset_name: str) -> list[SiteRow]:
-    """Siti letti in ``code``: funzione, canale (``names_b1`` = secondo bit di un nome), rango,
-    bit votato (``None`` se il nome non si legge)."""
+    """Lists the sites read in a code.
+
+    Args:
+        code: Python source code.
+        key: Secret key.
+        preset_name: Name of the preset.
+
+    Returns:
+        One row per site.
+    """
     res = _detect(strip_bom(code), key, PRESETS[preset_name], None)
     return [
         SiteRow(str(fid), str(channel), rank, vote)
@@ -341,7 +529,15 @@ def site_rows(code: str, key: int, preset_name: str) -> list[SiteRow]:
 
 
 def side_by_side(original: str, marked: str) -> list[DiffRow]:
-    """Diff riga per riga allineato per due colonne (righe mancanti come stringa vuota)."""
+    """Aligns two codes line by line for a two-column diff.
+
+    Args:
+        original: Original code.
+        marked: Marked code.
+
+    Returns:
+        The rows; missing lines are empty strings.
+    """
     a, b = original.splitlines(), marked.splitlines()
     rows: list[DiffRow] = []
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
@@ -355,6 +551,17 @@ def side_by_side(original: str, marked: str) -> list[DiffRow]:
 
 
 def unified_diff(original: str, marked: str, from_name: str, to_name: str) -> str:
+    """Writes the unified diff of two codes.
+
+    Args:
+        original: Original code.
+        marked: Marked code.
+        from_name: Name of the original file.
+        to_name: Name of the marked file.
+
+    Returns:
+        The diff, every line ending with a newline.
+    """
     lines = difflib.unified_diff(
         original.splitlines(keepends=True),
         marked.splitlines(keepends=True),
@@ -364,8 +571,6 @@ def unified_diff(original: str, marked: str, from_name: str, to_name: str) -> st
     return "".join(line if line.endswith("\n") else line + "\n" for line in lines)
 
 
-# ---------------------------------------------------------------------------- testi della pagina
-# Spiegazioni leggibili dei motivi di fallimento della libreria (pagina web: avvisi, non tracce).
 REASON_TEXT: dict[str, str] = {
     "empty": "The code is empty: paste some Python code or upload a file.",
     "syntax_error": "The code is not valid Python (syntax error): fix it and try again.",
@@ -378,11 +583,29 @@ MESSAGE_HEX_DIGITS = 6
 
 
 def explain(reason: Optional[str]) -> str:
+    """Returns the readable explanation of a failure reason.
+
+    Args:
+        reason: The reason, or ``None``.
+
+    Returns:
+        The explanation.
+    """
     return REASON_TEXT.get(reason or "", f"Operation failed ({reason}).")
 
 
 def parse_hex_message(text: str) -> str:
-    """Messaggio esadecimale della pagina (al più 6 cifre, ``0x`` facoltativo) → 24 bit."""
+    """Parses the hexadecimal message of the web page into 24 bits.
+
+    Args:
+        text: At most 6 hexadecimal digits, ``0x`` optional.
+
+    Returns:
+        The message as a string of bits.
+
+    Raises:
+        DemoError: If the text is not 1 to 6 hexadecimal digits.
+    """
     t = text.strip().replace("_", "").replace(" ", "")
     t = t[2:] if t.lower().startswith("0x") else t
     if not t or len(t) > MESSAGE_HEX_DIGITS or any(c not in "0123456789abcdefABCDEF" for c in t):
@@ -399,9 +622,18 @@ DIFF_BG = {"left": "rgba(220, 70, 70, 0.22)", "right": "rgba(40, 170, 90, 0.22)"
 
 
 def diff_html(rows: Sequence[DiffRow], side: str) -> str:
-    """Una colonna del diff affiancato in HTML (testo con escape, nessuna risorsa esterna): le
-    righe cambiate hanno lo sfondo rosso a sinistra e verde a destra, le righe mancanti sono
-    vuote così le due colonne restano allineate."""
+    """Writes one column of the side-by-side diff in HTML.
+
+    The text is escaped and there is no external resource. Changed lines have a red background on
+    the left and green on the right; missing lines are empty, so the two columns stay aligned.
+
+    Args:
+        rows: Rows of ``side_by_side``.
+        side: ``left`` or ``right``.
+
+    Returns:
+        The HTML.
+    """
     out = [f'<div style="{DIFF_CSS}">']
     for r in rows:
         no, text = (r.left_no, r.left) if side == "left" else (r.right_no, r.right)
@@ -418,14 +650,32 @@ def diff_html(rows: Sequence[DiffRow], side: str) -> str:
     return "".join(out)
 
 
-# ---------------------------------------------------------------------------- file
 def marked_path(source: Path) -> Path:
+    """Returns the default path of the marked file.
+
+    Args:
+        source: The original file.
+
+    Returns:
+        ``<name>.marked<extension>`` next to it (``.py`` without extension).
+    """
     return source.with_name(f"{source.stem}{MARKED_SUFFIX}{source.suffix or '.py'}")
 
 
 def _read(path: Path) -> str:
-    """Legge un file di codice; ``utf-8-sig`` toglie il BOM che PowerShell scrive con
-    ``Out-File -Encoding utf8``."""
+    """Reads a code file.
+
+    ``utf-8-sig`` removes the BOM that PowerShell writes with ``Out-File -Encoding utf8``.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Its text.
+
+    Raises:
+        DemoError: If the file does not exist.
+    """
     try:
         return path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
@@ -433,6 +683,15 @@ def _read(path: Path) -> str:
 
 
 def _write_new(path: Path, text: str) -> None:
+    """Writes a new file, never overwriting an existing one.
+
+    Args:
+        path: The file.
+        text: Its text.
+
+    Raises:
+        DemoError: If the file exists.
+    """
     try:
         with path.open("x", encoding="utf-8", newline="") as f:
             f.write(text)
@@ -440,8 +699,20 @@ def _write_new(path: Path, text: str) -> None:
         raise DemoError(f"{path} exists: remove it or pass another --output") from None
 
 
-# ---------------------------------------------------------------------------- sottocomandi
 def cmd_mark(args: argparse.Namespace, out: Any) -> int:
+    """Runs the subcommand ``mark``.
+
+    Args:
+        args: Parsed command-line options.
+        out: Output stream.
+
+    Returns:
+        The exit code: 0 if the marked file was written, 1 otherwise.
+
+    Raises:
+        DemoError: If the key, the message or a file is not valid, or the marked file would
+            overwrite the original.
+    """
     preset = PRESETS[args.preset]
     key = read_key(args.key_file, args.key_env)
     message = parse_message(args.message)
@@ -466,6 +737,18 @@ def cmd_mark(args: argparse.Namespace, out: Any) -> int:
 
 
 def cmd_verify(args: argparse.Namespace, out: Any) -> int:
+    """Runs the subcommand ``verify``.
+
+    Args:
+        args: Parsed command-line options.
+        out: Output stream.
+
+    Returns:
+        The exit code: 1 if the detection fails or the mark is not detected, 0 otherwise.
+
+    Raises:
+        DemoError: If the key, the message or the file is not valid.
+    """
     preset = PRESETS[args.preset]
     key = read_key(args.key_file, args.key_env)
     message = parse_message(args.message) if args.message is not None else None
@@ -491,6 +774,18 @@ def cmd_verify(args: argparse.Namespace, out: Any) -> int:
 
 
 def cmd_show(args: argparse.Namespace, out: Any) -> int:
+    """Runs the subcommand ``show``.
+
+    Args:
+        args: Parsed command-line options.
+        out: Output stream.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        DemoError: If the key or a file is not valid.
+    """
     key = read_key(args.key_file, args.key_env)
     marked_file = args.marked or marked_path(args.file)
     original, marked = _read(args.file), _read(marked_file)
@@ -505,16 +800,22 @@ def cmd_show(args: argparse.Namespace, out: Any) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------- pagina web
 WEB_SCRIPT = Path(__file__).with_name("demo_web.py")
-# Variabili d'ambiente con cui ``web`` dice alla pagina dove sta la chiave (mai la chiave stessa).
 WEB_KEY_FILE_ENV = "MULTIMARK_DEMO_KEY_FILE"
 WEB_KEY_ENV_ENV = "MULTIMARK_DEMO_KEY_ENV"
 INSTALL_HINT = 'pip install "multimark[demo]"   (from a checkout: pip install -e ".[demo]")'
 
 
 def web_command(host: str, port: int) -> list[str]:
-    """``streamlit run`` della pagina, solo in locale e senza statistiche d'uso inviate fuori."""
+    """Builds the ``streamlit run`` command of the page, local only and without usage statistics.
+
+    Args:
+        host: Address of the server.
+        port: Port of the server.
+
+    Returns:
+        The command.
+    """
     return [
         sys.executable, "-m", "streamlit", "run", str(WEB_SCRIPT),
         "--server.address", host,
@@ -527,7 +828,15 @@ def web_command(host: str, port: int) -> list[str]:
 
 
 def web_env(key_file: Optional[Path], key_env: str) -> dict[str, str]:
-    """Ambiente del processo Streamlit: dove leggere la chiave, non la chiave."""
+    """Builds the environment of the Streamlit process: where to read the key, not the key.
+
+    Args:
+        key_file: Key file, or ``None``.
+        key_env: Environment variable of the key.
+
+    Returns:
+        The environment.
+    """
     env = dict(os.environ)
     env[WEB_KEY_ENV_ENV] = key_env
     env.pop(WEB_KEY_FILE_ENV, None)
@@ -537,10 +846,24 @@ def web_env(key_file: Optional[Path], key_env: str) -> dict[str, str]:
 
 
 def cmd_web(args: argparse.Namespace, out: Any) -> int:
+    """Runs the subcommand ``web``.
+
+    The key is read once first, so that a missing or invalid key fails at once.
+
+    Args:
+        args: Parsed command-line options.
+        out: Output stream.
+
+    Returns:
+        The exit code of Streamlit; 2 if Streamlit is not installed, 0 on Ctrl+C.
+
+    Raises:
+        DemoError: If the key is not valid.
+    """
     if importlib.util.find_spec("streamlit") is None:
         print(f"streamlit is not installed: {INSTALL_HINT}", file=sys.stderr)
         return 2
-    read_key(args.key_file, args.key_env)  # errore subito se la chiave manca o non è valida
+    read_key(args.key_file, args.key_env)
     print(f"page on http://{args.host}:{args.port} (Ctrl+C to stop)", file=out, flush=True)
     try:
         return subprocess.call(
@@ -550,8 +873,12 @@ def cmd_web(args: argparse.Namespace, out: Any) -> int:
         return 0
 
 
-# ---------------------------------------------------------------------------- parser
 def _key_options(sp: argparse.ArgumentParser) -> None:
+    """Adds the options of the key to a subparser.
+
+    Args:
+        sp: The subparser.
+    """
     sp.add_argument("--key-file", type=Path, help="file with the key (outside the repository)")
     sp.add_argument(
         "--key-env",
@@ -561,10 +888,20 @@ def _key_options(sp: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Builds the parser of the four subcommands.
+
+    Returns:
+        The parser.
+    """
     p = argparse.ArgumentParser(prog="multimark-demo", description=DESCRIPTION)
     sub = p.add_subparsers(dest="command", required=True)
 
     def common(sp: argparse.ArgumentParser) -> None:
+        """Adds the options shared by ``mark``, ``verify`` and ``show``.
+
+        Args:
+            sp: The subparser.
+        """
         sp.add_argument("file", type=Path, help="Python file (the original for mark and show)")
         sp.add_argument("--preset", choices=sorted(PRESETS), default="multimark_prudent")
         _key_options(sp)
@@ -596,6 +933,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None, out: Any = None) -> int:
+    """Runs the demonstrator.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+        out: Output stream; ``None`` for standard output.
+
+    Returns:
+        The exit code; 2 after a usage error, printed on stderr.
+    """
     args = build_parser().parse_args(argv)
     try:
         return int(args.func(args, out or sys.stdout))

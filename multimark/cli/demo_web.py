@@ -1,22 +1,26 @@
-"""Pagina web del dimostratore (P7.d), con Streamlit (extra ``[demo]``).
+"""Web page of the demonstrator (step P7.d of the development plan), with Streamlit.
 
-Si avvia con ``multimark-demo web`` (``streamlit run`` su ``127.0.0.1:8765``). Tutto il calcolo è in
-``multimark.cli.demo`` (``mark_code``, ``verify_code``, ``side_by_side``, ``diff_html``): qui c'è
-solo la parte Streamlit. Streamlit si importa solo in questo file, quindi la libreria e wm-bench
-non ne dipendono.
+Streamlit comes with the extra ``[demo]``. The page starts with ``multimark-demo web``
+(``streamlit run`` on ``127.0.0.1:8765``). All the computation is in ``multimark.cli.demo``
+(``mark_code``, ``verify_code``, ``side_by_side``, ``diff_html``): here there is only the
+Streamlit part. Streamlit is imported only in this file, so neither the library nor the wm-bench
+benchmark depends on it.
 
-- La chiave si legge solo lato server, una volta (``st.cache_resource``), dal file indicato da
-  ``multimark-demo web --key-file`` (variabile ``MULTIMARK_DEMO_KEY_FILE``) o dalla variabile
-  d'ambiente della chiave (``MULTIMARK_KEY`` o ``--key-env``). Non va mai in ``st.session_state``,
-  non si mostra e non si stampa: ``ServerKey`` la nasconde anche in ``repr``.
-- ``st.session_state`` tiene solo codice originale, codice marcato e ultimi risultati (che non
-  contengono la chiave).
-- Nessuna risorsa esterna: niente font, immagini o icone da URL (niente emoji, che Streamlit
-  scaricherebbe come favicon).
-- Riquadro «Attacco» fra inserimento e verifica: attacchi deterministici ricopiati dal benchmark
-  (``demo_attacks.py``, seme fisso ``DEMO_SEED``) applicati uno dopo l'altro al codice del
-  riquadro modificabile, e la ri-marcatura T3.1 con una seconda chiave casuale tenuta solo nella
-  memoria del server (``load_remark_key``), mai mostrata né messa in ``st.session_state``.
+- The key is read only on the server, once (``st.cache_resource``), from the file given by
+  ``multimark-demo web --key-file`` (variable ``MULTIMARK_DEMO_KEY_FILE``) or from the
+  environment variable of the key (``MULTIMARK_KEY`` or ``--key-env``). It never goes into
+  ``st.session_state``, it is never shown nor printed: ``ServerKey`` hides it also in ``repr``.
+- ``st.session_state`` holds only the original code, the marked code and the last results
+  (which do not contain the key).
+- No external resource: no font, image or icon from a URL (no emoji, which Streamlit would
+  download as a favicon).
+- "Attack" box between embedding and verification: deterministic attacks copied from the
+  benchmark (``demo_attacks.py``, fixed seed ``DEMO_SEED``) applied one after the other to the
+  code of the editable box, and the re-marking T3.1 with a second random key kept only in the
+  memory of the server (``load_remark_key``), never shown nor put in ``st.session_state``.
+
+Attributes:
+    STATUS_TEXT: Text shown for each status of an attack.
 """
 
 from __future__ import annotations
@@ -35,11 +39,16 @@ from multimark.cli import demo_attacks as da
 
 @dataclass(frozen=True)
 class ServerKey:
-    """Chiave tenuta solo nella memoria del server; ``repr`` non la mostra."""
+    """Key kept only in the memory of the server; ``repr`` does not show it.
+
+    Attributes:
+        value: The key, a 64-bit integer.
+    """
 
     value: int = field(repr=False)
 
     def __repr__(self) -> str:
+        """Returns a representation that hides the key; also used by ``str``."""
         return "ServerKey(<hidden>)"
 
     __str__ = __repr__
@@ -47,6 +56,13 @@ class ServerKey:
 
 @dataclass(frozen=True)
 class Resources:
+    """Resources loaded once per process.
+
+    Attributes:
+        presets: The frozen presets by name.
+        key: The key, or ``None`` if it could not be read.
+        key_error: Why the key could not be read, or ``None``.
+    """
     presets: dict[str, demo.Preset]
     key: Optional[ServerKey]
     key_error: Optional[str]
@@ -54,7 +70,15 @@ class Resources:
 
 @st.cache_resource(show_spinner=False)
 def load_resources(key_file: Optional[str], key_env: str) -> Resources:
-    """Preimpostazioni congelate e chiave, caricate una sola volta per processo."""
+    """Loads the frozen presets and the key, once per process.
+
+    Args:
+        key_file: Path of the key file, or ``None`` to read the environment variable.
+        key_env: Environment variable of the key.
+
+    Returns:
+        The resources; with ``key=None`` and the error if the key cannot be read.
+    """
     try:
         key = demo.read_key(Path(key_file) if key_file else None, key_env)
     except demo.DemoError as exc:
@@ -64,7 +88,11 @@ def load_resources(key_file: Optional[str], key_env: str) -> Resources:
 
 @st.cache_resource(show_spinner=False)
 def load_remark_key() -> ServerKey:
-    """Seconda chiave della ri-marcatura (T3.1): casuale, una per processo, solo in memoria."""
+    """Draws the second key of the re-marking (T3.1): random, one per process, only in memory.
+
+    Returns:
+        The key.
+    """
     return ServerKey(secrets.randbits(64))
 
 
@@ -77,10 +105,25 @@ STATUS_TEXT = {
 
 
 def _params_text(result: da.AttackResult) -> str:
+    """Writes the parameters of an attack as ``name=value`` pairs.
+
+    Args:
+        result: Result of the attack.
+
+    Returns:
+        The text.
+    """
     return ", ".join(f"{k}={v}" for k, v in result.params.items())
 
 
 def _attack_box(preset: str) -> None:
+    """Shows the "Attack" box: choice and parameters of the attack, its result and history.
+
+    Unexpected errors of an attack are shown as a readable warning, never as a traceback.
+
+    Args:
+        preset: Name of the preset, used by the re-marking.
+    """
     st.subheader("Attack")
     st.caption(da.ATTACK_NOTE)
     missing = {i: da.unavailable(i) for i in da.ATTACKS}
@@ -121,7 +164,7 @@ def _attack_box(preset: str) -> None:
                 result = da.apply_attack(aid, before, params)
         except demo.DemoError as exc:
             st.warning(f"Invalid parameter: {exc}.")
-        except Exception as exc:  # avviso leggibile, mai una traccia
+        except Exception as exc:
             st.warning(f"Attack failed: {type(exc).__name__}: {exc}")
         else:
             st.session_state["attack_last"] = (before, result)
@@ -168,6 +211,7 @@ def _attack_box(preset: str) -> None:
 
 
 def _on_upload() -> None:
+    """Copies an uploaded file into the box of the original code."""
     up = st.session_state.get("upload")
     if up is not None:
         st.session_state["original_input"] = up.getvalue().decode("utf-8-sig", errors="replace")
@@ -175,6 +219,14 @@ def _on_upload() -> None:
 
 
 def _sidebar(res: Resources) -> tuple[str, str, Optional[str]]:
+    """Shows the sidebar: preset, model of the threshold and message.
+
+    Args:
+        res: Resources of the page.
+
+    Returns:
+        The preset, the model and the message as 24 bits (``None`` if not valid).
+    """
     sb = st.sidebar
     sb.header("Configuration")
     preset = sb.selectbox(
@@ -200,6 +252,11 @@ def _sidebar(res: Resources) -> tuple[str, str, Optional[str]]:
 
 
 def _show_mark(outcome: demo.MarkOutcome) -> None:
+    """Shows the result of an embedding: counts, diff with the original and download.
+
+    Args:
+        outcome: Result of ``mark_code``.
+    """
     if outcome.code is None:
         st.warning(demo.explain(outcome.reason))
         return
@@ -233,6 +290,11 @@ def _show_mark(outcome: demo.MarkOutcome) -> None:
 
 
 def _show_verify(outcome: demo.VerifyOutcome) -> None:
+    """Shows the result of a verification: decision, score, threshold and messages.
+
+    Args:
+        outcome: Result of ``verify_code``.
+    """
     if outcome.status != "OK":
         st.warning(demo.explain(outcome.reason))
         return
@@ -257,6 +319,10 @@ def _show_verify(outcome: demo.VerifyOutcome) -> None:
 
 
 def page() -> None:
+    """Draws the whole page.
+
+    Unexpected errors of the embedding are shown as a readable warning, never as a traceback.
+    """
     st.set_page_config(page_title="MultiMark demonstrator", layout="wide")
     res = load_resources(os.environ.get(demo.WEB_KEY_FILE_ENV),
                          os.environ.get(demo.WEB_KEY_ENV_ENV, demo.DEFAULT_KEY_ENV))  # fmt: skip
@@ -273,7 +339,7 @@ def page() -> None:
     if st.button("Embed watermark", key="mark_btn", disabled=message is None, type="primary"):
         try:
             outcome = demo.mark_code(original, message or "", key, preset)
-        except Exception as exc:  # avviso leggibile, mai una traccia
+        except Exception as exc:
             st.session_state.pop("mark", None)
             st.warning(f"Embedding failed: {type(exc).__name__}: {exc}")
         else:

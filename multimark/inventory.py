@@ -157,7 +157,7 @@ def inventory_code(
         The row; ``parse_ok=False`` with ``error`` if ``ast.parse`` fails.
 
     Raises:
-        ValueError: If ``bits_per_name`` or another option is not allowed.
+        ValueError: If ``bits_per_name`` is not in ``BITS_PER_NAME``.
     """
     if bits_per_name not in BITS_PER_NAME:
         raise ValueError(f"bits_per_name must be one of {BITS_PER_NAME}: {bits_per_name}")

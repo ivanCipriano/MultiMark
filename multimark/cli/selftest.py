@@ -1,32 +1,41 @@
-"""Autovalidazione di P1 (PIPELINE_metodo.md §2 P1 passo 6, §4.4 punto 1).
+"""Self-validation of phase P1 (§2, phase P1 step 6, and §4.4 point 1 of the specification).
 
-Per ``--fragments`` frammenti sintetici (``multimark.synthetic``) e ``--keys`` chiavi, per i profili
-``multimark`` e ``mcss``: inserimento, rilevazione e controlli.
+The specification of the method is ``PIPELINE_metodo.md``. For ``--fragments`` synthetic
+snippets (``multimark.synthetic``) and ``--keys`` keys, for the profiles ``multimark`` and
+``mcss``: embedding, detection and checks.
 
-- **Confronto**: ogni voto concorda con il messaggio, salvo le variabili senza candidato
-  (``n_names_wrong``); quindi ``A = N`` e punteggio massimo ``N·log10 2``.
-- **Decodifica**: con ``N ≥ B`` restituisce il messaggio quando tutte le ``B`` posizioni hanno un
-  voto (con ``linking=positional`` è garantito; con il legame per funzione no, e allora le
-  posizioni senza voto sono cancellazioni recuperabili fino a ``4t``); non restituisce **mai** un
-  messaggio sbagliato. Con ``N < B`` dichiara cancellazioni.
-- **Copertura**: frazione media di posizioni della parola di codice con almeno un voto, in
-  funzione di ``N`` (``COVERAGE_N``: casi con ``N`` esatto e con ``|N − n| ≤ 2``), accanto al
-  riferimento ``1 − (1 − 1/B)^N`` di posizioni scelte a caso in modo uniforme e indipendente.
-- **Formattazione** (un frammento su cinque, prima chiave): ``black``, ``ruff format``,
-  ``ruff check --fix``, aggiunta e rimozione di commenti; le letture devono restare identiche.
-- **Tempo** di inserimento + rilevazione (registro 1, 16, 1024) su un file da ~100 righe.
+- **Comparison**: every vote agrees with the message, except the variables without a candidate
+  (``n_names_wrong``); hence ``A = N`` and the highest score ``N·log10 2``.
+- **Decoding**: with ``N ≥ B`` it returns the message when all the ``B`` positions have a vote
+  (guaranteed with ``linking=positional``; not with the linking by function, where the
+  positions without a vote are erasures, recoverable up to ``4t``); it **never** returns a
+  wrong message. With ``N < B`` it declares erasures.
+- **Coverage**: mean fraction of positions of the codeword with at least one vote, as a
+  function of ``N`` (``COVERAGE_N``: cases with exactly ``N`` and with ``|N − n| ≤ 2``), next
+  to the reference ``1 − (1 − 1/B)^N`` of positions chosen uniformly and independently at
+  random.
+- **Formatting** (one snippet in five, first key): ``black``, ``ruff format``,
+  ``ruff check --fix``, adding and removing comments; the readings must stay identical.
+- **Time** of embedding plus detection (registry 1, 16, 1024) on a file of about 100 lines.
 
-Opzioni del profilo ``multimark`` ([v1.3.2]; ``mcss`` non cambia): ``--bits-per-name``
-(``names.bits_per_name``) e ``--same-kind`` (``canonical.same_kind``); con ``--same-kind`` diverso
-da ``off`` i frammenti contengono anche confronti fra due variabili (per entrambi i profili).
-[v1.3.9]: ``--natural-forms`` (``canonical.natural_forms``, MD29) e ``--suffix-by-type``
-(``names.suffix_by_type``, MD30); i frammenti non cambiano. Con ``--suffix-by-type on`` il
-riepilogo riporta anche i nomi scelti dall'elenco completo (``n_names_type_fallback``).
+Options of the ``multimark`` profile (version 1.3.2 of the specification; ``mcss`` does not
+change): ``--bits-per-name`` (``names.bits_per_name``) and ``--same-kind``
+(``canonical.same_kind``); with ``--same-kind`` other than ``off`` the snippets also contain
+comparisons between two variables (for both profiles). Version 1.3.9: ``--natural-forms``
+(``canonical.natural_forms``, deviation MD29 from the MCSS paper, listed in
+``docs/mcss_deviations.md``) and ``--suffix-by-type`` (``names.suffix_by_type``, MD30); the
+snippets do not change. With ``--suffix-by-type on`` the summary also reports the names chosen
+from the full list (``n_names_type_fallback``).
 
-Uso::
+Usage::
 
-    python -m multimark.cli.selftest --fragments 500 --keys 100 \
+    python -m multimark.cli.selftest --fragments 500 --keys 100 \\
         --workers 4 --log docs/milestone_logs/P1_selftest.txt
+
+Attributes:
+    PROFILES: The two profiles with their default options.
+    COVERAGE_N: Values of ``N`` of the coverage curve.
+    COVERAGE_WINDOW: Half-width of the window around each value of ``N``.
 """
 
 from __future__ import annotations
@@ -68,8 +77,19 @@ def profiles(
     natural_forms: str = "off",
     suffix_by_type: str = "off",
 ) -> dict[str, Config]:
-    """Profili con le opzioni [v1.3.2] e [v1.3.9] applicate a ``multimark`` (``mcss`` resta quello
-    di §4)."""
+    """Builds the two profiles with the options applied to ``multimark``.
+
+    The options are those of versions 1.3.2 and 1.3.9; ``mcss`` stays the profile of §4.
+
+    Args:
+        bits_per_name: ``names.bits_per_name``.
+        same_kind: ``canonical.same_kind``.
+        natural_forms: ``canonical.natural_forms``.
+        suffix_by_type: ``names.suffix_by_type``.
+
+    Returns:
+        The configurations by profile name.
+    """
     base = multimark_base().with_(
         names_bits_per_name=bits_per_name,
         canonical_same_kind=same_kind,
@@ -84,7 +104,17 @@ COVERAGE_WINDOW = 2
 
 
 def fragment(seed: int, name_compares: bool = False) -> str:
-    """Frammento ``seed``: metà grandi (≥ 32 siti attesi), metà piccoli; 1–3 funzioni."""
+    """Generates the snippet of a seed.
+
+    Half are large (at least 32 expected sites), half small; each has 1 to 3 functions.
+
+    Args:
+        seed: Seed of the snippet.
+        name_compares: Whether to add comparisons between two variables.
+
+    Returns:
+        The source of the snippet.
+    """
     rng = random.Random(derive_seed("p1-selftest-fragment", seed))
     big = seed % 2 == 0
     n_functions = rng.choice([1, 1, 2, 3])
@@ -93,11 +123,29 @@ def fragment(seed: int, name_compares: bool = False) -> str:
 
 
 def readings(code: str, cfg: Config, key: int) -> list[tuple]:
+    """Reads the votes of a code.
+
+    Args:
+        code: Python source code.
+        cfg: Configuration.
+        key: Secret key.
+
+    Returns:
+        ``(slot key, index, value)`` for each vote.
+    """
     layout = build_layout(AstIndex.from_code(code), cfg, key)
     return [(v.slot.key, v.index, v.value) for v in read_votes(layout, key, cfg)]
 
 
 def add_comments(code: str) -> str:
+    """Adds a first comment line and a trailing comment to every non-empty line.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The commented code.
+    """
     lines = code.splitlines()
     out = ["# commento iniziale"]
     for i, line in enumerate(lines):
@@ -106,12 +154,31 @@ def add_comments(code: str) -> str:
 
 
 def strip_comments(code: str) -> str:
+    """Removes all the comments with ``tokenize``.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The code without comments.
+    """
     tokens = [t for t in tokenize.generate_tokens(io.StringIO(code).readline)
               if t.type != tokenize.COMMENT]  # fmt: skip
     return tokenize.untokenize(tokens)
 
 
 def _ruff(args: list[str], code: str) -> Optional[str]:
+    """Runs ruff on a code through standard input.
+
+    The executable is ``MULTIMARK_RUFF`` or the one found on the path.
+
+    Args:
+        args: Arguments of ruff (for example ``format``).
+        code: Python source code.
+
+    Returns:
+        The output of ruff, or ``None`` if ruff is missing or prints nothing.
+    """
     exe = os.environ.get("MULTIMARK_RUFF") or shutil.which("ruff")
     if exe is None:
         return None
@@ -123,6 +190,14 @@ def _ruff(args: list[str], code: str) -> Optional[str]:
 
 
 def formatters() -> dict[str, Any]:
+    """Returns the available formatting transformations.
+
+    Adding and removing comments are always available; ``black`` and the two ruff transformations
+    only when installed.
+
+    Returns:
+        The transformations by name.
+    """
     out: dict[str, Any] = {"add_comments": add_comments,
                            "strip_comments": lambda c: strip_comments(add_comments(c))}  # fmt: skip
     try:
@@ -138,8 +213,16 @@ def formatters() -> dict[str, Any]:
 
 
 def run_case(task: tuple) -> dict[str, Any]:
-    """Un caso: ``(profilo, seme del frammento, indice della chiave)``, più facoltativi i bit per
-    nome, ``same_kind``, ``natural_forms`` e ``suffix_by_type`` del profilo ``multimark``."""
+    """Runs one case of the self-validation.
+
+    Args:
+        task: ``(profile, seed of the snippet, index of the key)``, optionally followed by the bits
+            per name, ``same_kind``, ``natural_forms`` and ``suffix_by_type`` of the
+            ``multimark`` profile.
+
+    Returns:
+        The results of the case; only status and reason if the embedding fails.
+    """
     profile, frag_seed, key_index, *opts = task
     full = [*opts, *(1, "off", "off", "off")[len(opts) :]]
     bits_per_name, same_kind, natural_forms, suffix_by_type = full
@@ -201,6 +284,18 @@ def timing(
     natural_forms: str = "off",
     suffix_by_type: str = "off",
 ) -> dict[str, float]:
+    """Measures the mean time of embedding plus detection for each profile.
+
+    Args:
+        repeats: Number of repetitions.
+        bits_per_name: ``names.bits_per_name`` of ``multimark``.
+        same_kind: ``canonical.same_kind`` of ``multimark``.
+        natural_forms: ``canonical.natural_forms`` of ``multimark``.
+        suffix_by_type: ``names.suffix_by_type`` of ``multimark``.
+
+    Returns:
+        The number of lines of the file and the seconds per profile.
+    """
     code = generate(424242, 60, 1, name_compares=same_kind != "off")
     out: dict[str, float] = {"lines": float(len(code.splitlines()))}
     for profile, cfg in profiles(bits_per_name, same_kind, natural_forms, suffix_by_type).items():
@@ -215,9 +310,19 @@ def timing(
 
 
 def limit_lines(ok: list[dict[str, Any]], matrix: str) -> list[str]:
-    """Messaggi sbagliati per fascia (``e`` bit sbagliati, ``f`` bit cancellati all'ingresso del
-    decodificatore; §3.8 [v1.2.2]): con ``e = 0`` mai (entrambe le matrici); con ``e + f <= 3`` mai
-    (solo ``dmin4``); oltre si riporta il tasso."""
+    """Reports the wrong messages by band.
+
+    The bands use ``e`` wrong bits and ``f`` erased bits at the input of the decoder (§3.8,
+    version 1.2.2): with ``e = 0`` never (both matrices); with ``e + f <= 3`` never (``dmin4``
+    only); above that the rate is reported.
+
+    Args:
+        ok: Results of the cases whose embedding did not fail.
+        matrix: ``code.matrix`` of the profile.
+
+    Returns:
+        The lines of the report.
+    """
     bands = (
         ("e = 0", [r for r in ok if r["n_errors"] == 0], True),
         ("e > 0, e + f <= 3", [r for r in ok if r["n_errors"] > 0 and r["within_limit"]],
@@ -234,7 +339,15 @@ def limit_lines(ok: list[dict[str, Any]], matrix: str) -> list[str]:
 
 
 def coverage_lines(ok: list[dict[str, Any]], b: int) -> list[str]:
-    """Curva di copertura: frazione media di posizioni con almeno un voto in funzione di ``N``."""
+    """Reports the coverage curve: mean fraction of positions with a vote, by ``N``.
+
+    Args:
+        ok: Results of the cases whose embedding did not fail.
+        b: Codeword length.
+
+    Returns:
+        The lines of the report.
+    """
     out = [f"coverage of the B = {b} positions vs N (mean fraction covered; reference = "
            f"1 - (1 - 1/B)^N; window = |N - n| <= {COVERAGE_WINDOW}):"]  # fmt: skip
     for n in COVERAGE_N:
@@ -242,6 +355,14 @@ def coverage_lines(ok: list[dict[str, Any]], b: int) -> list[str]:
         near = [r["coverage"] for r in ok if abs(r["n_sites"] - n) <= COVERAGE_WINDOW]
 
         def fmt(xs: list[float]) -> str:
+            """Formats a mean with the number of cases.
+
+            Args:
+                xs: The values.
+
+            Returns:
+                The text; ``n/a`` with no values.
+            """
             return f"{sum(xs) / len(xs):.3f} ({len(xs)} cases)" if xs else "n/a (0 cases)"
 
         ref = 1 - (1 - 1 / b) ** n
@@ -250,7 +371,16 @@ def coverage_lines(ok: list[dict[str, Any]], b: int) -> list[str]:
 
 
 def _new_options(args: argparse.Namespace) -> str:
-    """Opzioni [v1.3.9] nell'intestazione, solo se attive (l'intestazione di prima non cambia)."""
+    """Lists the options of version 1.3.9 for the header, only when active.
+
+    The header of the runs without them does not change.
+
+    Args:
+        args: Parsed command-line options.
+
+    Returns:
+        The text, possibly empty.
+    """
     out = ""
     if args.natural_forms != "off":
         out += f" canonical.natural_forms={args.natural_forms}"
@@ -260,6 +390,16 @@ def _new_options(args: argparse.Namespace) -> str:
 
 
 def summarize(results: list[dict[str, Any]], args: argparse.Namespace, secs: float) -> str:
+    """Writes the summary of the self-validation.
+
+    Args:
+        results: Results of all the cases.
+        args: Parsed command-line options.
+        secs: Wall time in seconds.
+
+    Returns:
+        The summary.
+    """
     lines = [
         "P1 self-test of multimark (python -m multimark.cli.selftest)",
         f"library {__version__}; python {platform.python_version()}; "
@@ -317,6 +457,17 @@ def summarize(results: list[dict[str, Any]], args: argparse.Namespace, secs: flo
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs the self-validation and prints the summary.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        SystemExit: If the file of ``--log`` already exists (logs are never overwritten).
+    """
     p = argparse.ArgumentParser(prog="multimark-selftest", description=__doc__.splitlines()[0])
     p.add_argument("--fragments", type=int, default=500)
     p.add_argument("--keys", type=int, default=100)

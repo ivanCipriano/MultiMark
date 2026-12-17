@@ -1,14 +1,16 @@
-"""Inventario dei canali candidati da riga di comando (passo P0-bis).
+"""Inventory of the candidate channels from the command line (step P0-bis).
 
-Legge gli stessi JSONL dell'inventario (un oggetto per riga, codice in ``--code-field``), uno per
-gruppo (``--input ETICHETTA=PERCORSO``, ripetibile). Stampa, per gruppo, per ogni pattern e forma:
-occorrenze totali, media per campione, frazione di campioni con almeno un'occorrenza. Poi la stima
-di capacità: classifica dei pattern per frequenza sui gruppi di ``--estimate-groups`` (default:
-tutti, insieme) e, per ciascuno di quei gruppi, la frazione di campioni con ``≥ 8`` e ``≥ 13`` siti
-sommando a ``n_sites_total`` i primi 3, 5 e 8 pattern, nelle tre varianti di
-``multimark.candidates``: ``prudent``, ``all_forms`` e ``no_overlap`` (senza sovrapposizioni).
+Step P0-bis of the development plan comes before phase P1. The tool reads the same JSONL files
+as the inventory (one object per line, code in ``--code-field``), one per group
+(``--input LABEL=PATH``, repeatable). For each group, pattern and form it prints the total
+number of occurrences, the mean per sample and the fraction of samples with at least one
+occurrence. Then the capacity estimate: the ranking of the patterns by frequency over the
+groups of ``--estimate-groups`` (default: all, together) and, for each of those groups, the
+fraction of samples with ``≥ 8`` and ``≥ 13`` sites adding the first 3, 5 and 8 patterns to
+``n_sites_total``, in the three variants of ``multimark.candidates``: ``prudent``,
+``all_forms`` and ``no_overlap`` (without overlaps).
 
-Esempio (L1 dev)::
+Example (L1 dev)::
 
     python -m multimark.cli.candidates \\
         --input canonical=l1_dev_canonical.jsonl --input qwen=l1_dev_qwen.jsonl \\
@@ -41,6 +43,17 @@ from multimark.cli.inventory import _read_jsonl
 
 
 def _parse_input(text: str) -> tuple[str, Path]:
+    """Parses an ``--input`` value.
+
+    Args:
+        text: ``LABEL=PATH``.
+
+    Returns:
+        The label and the path.
+
+    Raises:
+        argparse.ArgumentTypeError: If the label or the path is missing.
+    """
     label, sep, path = text.partition("=")
     if not sep or not label or not path:
         raise argparse.ArgumentTypeError(f"expected LABEL=PATH, got {text!r}")
@@ -48,6 +61,11 @@ def _parse_input(text: str) -> tuple[str, Path]:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Builds the parser of the command-line options.
+
+    Returns:
+        The parser.
+    """
     p = argparse.ArgumentParser(prog="multimark-candidates", description=__doc__.splitlines()[0])
     p.add_argument("--input", action="append", required=True, type=_parse_input,
                    help="LABEL=PATH of a JSONL file (repeatable, one per group)")  # fmt: skip
@@ -61,10 +79,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _fmt(x: float) -> str:
+    """Formats a fraction with four decimals, or ``nan``.
+
+    Args:
+        x: The value.
+
+    Returns:
+        The text.
+    """
     return f"{x:.4f}" if x == x else "nan"
 
 
 def format_group(label: str, summary: dict) -> list:
+    """Writes the table of the counters of a group.
+
+    Forms used by the prudent estimate are marked with ``*``.
+
+    Args:
+        label: Label of the group.
+        summary: Output of ``summarize_candidates`` for the group.
+
+    Returns:
+        The lines of the table.
+    """
     lines = [f"== group {label}: samples={summary['n_samples']} parsed={summary['n_parsed']}"]
     lines.append(
         f"{'':2}{'pattern':<16}{'form':<12}{'total':>8}{'mean':>10}{'frac>=1':>10}  est.  form"
@@ -82,6 +119,16 @@ def format_group(label: str, summary: dict) -> list:
 
 
 def format_estimate(label: str, est: dict, variant: str) -> list:
+    """Writes the table of the capacity estimate of a group.
+
+    Args:
+        label: Label of the group.
+        est: Output of ``estimate`` for the group.
+        variant: Variant of the estimate.
+
+    Returns:
+        The lines of the table.
+    """
     lines = [f"-- estimate {variant}, group {label}"]
     head = "".join(f"{'frac>=' + str(t):>12}" for t in ESTIMATE_THRESHOLDS)
     lines.append(f"{'k':>3}{head}  patterns")
@@ -92,6 +139,18 @@ def format_estimate(label: str, est: dict, variant: str) -> list:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs the inventory of the candidates and writes the summary and the table.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        SystemExit: If a group label is repeated, a record has no code field, an estimate group is
+            unknown, or the output extension is not supported.
+    """
     args = build_parser().parse_args(argv)
     groups: dict = {}
     for label, path in args.input:

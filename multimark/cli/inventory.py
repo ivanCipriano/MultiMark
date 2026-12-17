@@ -1,10 +1,11 @@
-"""Inventario dei siti da riga di comando (PIPELINE_metodo.md §2 P0).
+"""Inventory of the sites from the command line (§2, phase P0, of ``PIPELINE_metodo.md``).
 
-Legge un JSONL di codici (un oggetto per riga, con il codice nel campo ``--code-field``), scrive la
-tabella per campione (CSV o JSONL secondo l'estensione di ``--output``) e il riepilogo in testo
-(``--summary``, default: standard output) e, se richiesto, in JSON (``--summary-json``).
+``PIPELINE_metodo.md`` is the specification of the method. The tool reads a JSONL file of code
+samples (one object per line, with the code in the field ``--code-field``), writes the
+per-sample table (CSV or JSONL depending on the extension of ``--output``) and the summary as
+text (``--summary``, default: standard output) and, if asked, as JSON (``--summary-json``).
 
-Esempio::
+Example::
 
     python -m multimark.cli.inventory --input codes.jsonl --output rows.csv \\
         --summary summary.txt --label "L1 dev baseline qwen" --id-field sample_id
@@ -27,6 +28,17 @@ from multimark.names import BITS_PER_NAME, NAME_VARIANTS, SINGLE_LETTER_MODES
 
 
 def _read_jsonl(path: Path) -> Iterator[dict[str, Any]]:
+    """Reads the objects of a JSONL file, skipping empty lines.
+
+    Args:
+        path: The JSONL file.
+
+    Yields:
+        One object per non-empty line.
+
+    Raises:
+        SystemExit: If a line is not valid JSON or not a JSON object.
+    """
     with path.open(encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
@@ -41,6 +53,11 @@ def _read_jsonl(path: Path) -> Iterator[dict[str, Any]]:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Builds the parser of the command-line options.
+
+    Returns:
+        The parser.
+    """
     p = argparse.ArgumentParser(prog="multimark-inventory", description=__doc__.splitlines()[0])
     p.add_argument("--input", required=True, type=Path, help="JSONL file of code samples")
     p.add_argument("--output", type=Path, help="per-sample table (.csv or .jsonl)")
@@ -109,11 +126,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _columns(id_field: Optional[str]) -> list[str]:
+    """Returns the columns of the per-sample table.
+
+    Args:
+        id_field: Field copied as sample id, or ``None``.
+
+    Returns:
+        The id field (if any), ``parse_ok``, ``error`` and the columns of ``STAT_COLUMNS``.
+    """
     head = [id_field] if id_field else []
     return [*head, "parse_ok", "error", *STAT_COLUMNS]
 
 
 def _write_rows(path: Path, rows: list[dict[str, Any]], columns: list[str]) -> None:
+    """Writes the per-sample table, as JSONL or CSV depending on the extension.
+
+    Args:
+        path: Output file (``.jsonl`` or ``.csv``).
+        rows: Rows of the samples.
+        columns: Columns to write.
+
+    Raises:
+        SystemExit: If the extension is neither ``.jsonl`` nor ``.csv``.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.suffix == ".jsonl":
         with path.open("w", encoding="utf-8", newline="\n") as fh:
@@ -129,6 +164,22 @@ def _write_rows(path: Path, rows: list[dict[str, Any]], columns: list[str]) -> N
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs the inventory and writes the table and the summary.
+
+    The option ``natural_forms`` (deviation MD29 from the MCSS paper, listed in
+    ``docs/mcss_deviations.md``) appears in the summary only when it is active, so that the
+    summary of the runs without it stays as before.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        SystemExit: If an option is not compatible with ``--canonical``, a record has no code
+            field, or the input or output file is not valid.
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.same_kind != "off" and args.canonical != "kind":
@@ -172,7 +223,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "bits_per_name": args.bits_per_name,
         "same_kind": args.same_kind,
     }
-    # MD29: solo se attiva, così il riepilogo delle chiamate senza l'opzione resta quello di prima
     natural = f" natural_forms={args.natural_forms}" if args.natural_forms != "off" else ""
     if natural:
         summary["options"]["natural_forms"] = args.natural_forms

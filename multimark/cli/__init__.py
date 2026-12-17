@@ -1,1 +1,1 @@
-"""Comandi da riga di comando di ``multimark``."""
+"""Command-line tools of ``multimark``."""
