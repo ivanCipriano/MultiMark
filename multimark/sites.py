@@ -1,25 +1,31 @@
-"""Ricerca dei siti strutturali sull'``ast`` (PIPELINE_metodo.md §3.2–3.4).
+"""Search of the structural sites on the ``ast``.
 
-Passi, identici in inserimento e rilevazione:
+Reference: §3.2–3.4 of ``PIPELINE_metodo.md`` (the specification of the method).
 
-1. visita in pre-ordine esplicita del modulo; per ogni nodo, i candidati di tutti i canali
-   (``channels.recognize``);
-2. sovrapposizioni (§3.3.2 punto 3): un nodo ``ast`` appartiene al più a un sito; si accettano i
-   candidati canale per canale, dal numero minore al maggiore e, nello stesso canale, in ordine di
-   visita; un candidato che contiene un nodo già assegnato viene scartato;
-3. rango (§3.4): indice del sito fra i siti dello stesso canale della stessa unità di funzione, in
-   ordine di visita (0-based);
-4. ordine di uscita (§3.9): funzioni in ordine di visita, poi ``MODULE``; dentro l'unità, canali
-   1..8; dentro il canale, rango.
+Steps, identical in embedding and detection:
 
-Funzioni con lo stesso ``fid`` (decisione di Ivan, 13 novembre 2026). Il rango è per unità di
-funzione (oggetto), come nello pseudocodice di §3.9: due funzioni con lo stesso ``fid`` (es. metodi
-omonimi di classi diverse) hanno siti con la stessa chiave ``(fid, canale, rango)``, quindi stessi
-``phi`` e stessa maschera. È voluto: i voti vanno sugli stessi bit con la stessa maschera e non si
-contraddicono, e ogni disambiguazione (nome della classe, ordinale nel file) romperebbe
-l'invarianza all'estrazione e al riordino. Per la sola diagnostica (flip rate) ogni sito porta
-``dup_index`` (posizione della funzione fra quelle con lo stesso ``fid``, in ordine di file), che
-non entra né in ``phi`` né nella maschera né in ``key``.
+1. explicit pre-order traversal of the module; for each node, the candidates of all the
+   channels (``channels.recognize``);
+2. overlaps (§3.3.2 point 3): an ``ast`` node belongs to at most one site; the candidates are
+   accepted channel by channel, from the lowest number to the highest and, within a channel, in
+   visit order; a candidate that contains a node already assigned is discarded;
+3. rank (§3.4): index of the site among the sites of the same channel in the same function
+   unit, in visit order (0-based);
+4. output order (§3.9): functions in visit order, then ``MODULE``; within a unit, channels by
+   increasing number; within a channel, rank.
+
+Functions with the same ``fid`` (decision of Ivan, 13 November 2026). The rank is per function
+unit (object), as in the pseudocode of §3.9: two functions with the same ``fid`` (for example
+methods with the same name in different classes) have sites with the same key ``(fid, channel,
+rank)``, hence the same ``phi`` and the same mask. This is intended: the votes go to the same
+bits with the same mask and do not contradict each other, and any disambiguation (name of the
+class, ordinal in the file) would break the invariance to extraction and reordering. For
+diagnostics only (flip rate) every site carries ``dup_index`` (position of the function among
+those with the same ``fid``, in file order), which enters neither ``phi`` nor the mask nor
+``key``.
+
+Attributes:
+    SiteKey: Type of the key of a site: ``(fid_name, n_params, channel, rank)``.
 """
 
 from __future__ import annotations
@@ -36,8 +42,19 @@ SiteKey = tuple[str, int, str, int]
 
 @dataclass(frozen=True)
 class Site:
-    """Sito strutturale: unità di funzione, canale, rango, valore letto (0/1) e posizione del nodo
-    radice (``lineno``, ``col_offset``) per ritrovarlo nel CST (§3.3.3)."""
+    """Structural site found in a module.
+
+    Attributes:
+        unit: Function unit that contains the site.
+        channel: Name of the channel.
+        rank: Index of the site among the sites of the same channel and unit, in visit order.
+        value: Value read from the code, ``0`` or ``1``.
+        lineno: Line of the root node, to find it again in the CST (§3.3.3).
+        col_offset: Column of the root node, to find it again in the CST.
+        node: Root node of the site; not used in comparison and hashing.
+        owned: ``id`` of all the ``ast`` nodes that belong to the site; not used in comparison and
+            hashing.
+    """
 
     unit: FunctionUnit
     channel: str
@@ -50,24 +67,34 @@ class Site:
 
     @property
     def key(self) -> SiteKey:
-        """``(fid_name, n_params, channel, rank)``: chiave del sito nei confronti fra
-        rilevazioni."""
+        """Key ``(fid_name, n_params, channel, rank)`` used to compare sites between detections."""
         return (self.unit.name, self.unit.n_params, self.channel, self.rank)
 
     @property
     def dup_index(self) -> int:
-        """Solo diagnostica: posizione della funzione fra quelle con lo stesso ``fid``."""
+        """Position of the function among those with the same ``fid``; for diagnostics only."""
         return self.unit.dup_index
 
     @property
     def uid(self) -> tuple:
-        """``key`` più ``dup_index``: identifica il sito anche fra funzioni con lo stesso ``fid``
-        (solo per la contabilità interna dell'inserimento; i confronti usano ``key``)."""
+        """``key`` plus ``dup_index``.
+
+        It identifies the site even among functions with the same ``fid``; it is used only for the
+        internal bookkeeping of embedding, while comparisons use ``key``.
+        """
         return (*self.key, self.unit.dup_index)
 
 
 def _resolve_overlaps(candidates: list[Match], index: AstIndex) -> list[Match]:
-    """Regola «vince il canale con numero minore», poi l'ordine di visita."""
+    """Resolves overlapping candidates: the lowest channel number wins, then visit order.
+
+    Args:
+        candidates: Candidates of all the channels.
+        index: Index of the module.
+
+    Returns:
+        The accepted candidates, in the order in which they were accepted.
+    """
     ordered = sorted(
         candidates,
         key=lambda m: (CHANNEL_NUMBER[m.channel], index.position[id(m.node)]),
@@ -85,7 +112,16 @@ def _resolve_overlaps(candidates: list[Match], index: AstIndex) -> list[Match]:
 def find_sites(
     index: AstIndex, options: Optional[ReadOptions] = None, ctx: Optional[ReadContext] = None
 ) -> list[Site]:
-    """Siti strutturali del modulo, nell'ordine di §3.9."""
+    """Finds the structural sites of a module, in the order of §3.9.
+
+    Args:
+        index: Index of the module.
+        options: Reading options; the defaults of ``ReadOptions`` if ``None``.
+        ctx: Reading context, built from ``index`` and ``options`` if ``None``.
+
+    Returns:
+        The sites, sorted by function unit, channel number and rank.
+    """
     ctx = ctx or ReadContext(index, options or ReadOptions())
     candidates: list[Match] = []
     for node in index.order:
@@ -115,13 +151,35 @@ def find_sites(
 
 
 def find_sites_in_code(code: str, options: Optional[ReadOptions] = None) -> list[Site]:
-    """Come ``find_sites``, partendo dal sorgente. Solleva ``SyntaxError`` se non si analizza."""
+    """Finds the structural sites of a source code, like ``find_sites``.
+
+    Args:
+        code: Python source code.
+        options: Reading options; the defaults of ``ReadOptions`` if ``None``.
+
+    Returns:
+        The sites in the order of §3.9.
+
+    Raises:
+        SyntaxError: If the code does not parse.
+    """
     return find_sites(AstIndex.from_code(code), options)
 
 
 def loop_form_targets(sites: list[Site], index: AstIndex) -> frozenset[int]:
-    """Id dei bersagli ``x`` dei cicli dei siti ``list_comp`` in forma 0: per la regola di non
-    interferenza non sono binding del canale dei nomi (``names.name_sites``)."""
+    """Returns the loop targets of the ``list_comp`` sites in form 0.
+
+    By the non-interference rule these targets ``x`` are not bindings of the names channel
+    (``names.name_sites``).
+
+    Args:
+        sites: Structural sites of the module.
+        index: Index of the module.
+
+    Returns:
+        The ``id`` of the target of the ``for`` loop that follows each ``list_comp`` site with
+        value 0.
+    """
     out: set[int] = set()
     for site in sites:
         if site.channel == "list_comp" and site.value == 0:
@@ -132,7 +190,14 @@ def loop_form_targets(sites: list[Site], index: AstIndex) -> frozenset[int]:
 
 
 def count_by_channel(sites: list[Site]) -> dict[str, int]:
-    """Numero di siti per canale (tutti i canali, anche a zero)."""
+    """Counts the sites of each channel.
+
+    Args:
+        sites: Structural sites.
+
+    Returns:
+        The number of sites per channel, for all the channels, including those with none.
+    """
     counts = {c: 0 for c in CHANNELS}
     for site in sites:
         counts[site.channel] += 1

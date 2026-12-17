@@ -1,23 +1,30 @@
-"""Legame sito → bit e maschera con la chiave (PIPELINE_metodo.md §3.4–3.5, §4.1, §4.2 punto 2).
+"""Linking of sites to bits, and the mask with the key.
+
+Reference: §3.4–3.5, §4.1 and §4.2 point 2 of ``PIPELINE_metodo.md`` (the specification of the
+method).
 
 - ``multimark`` (2A, ``linking=function_channel``)::
 
       off(f, c) = prf_int(K, "offset", name(f), str(n_params(f)), c) mod B
       phi(s)    = (off(f, c) + rank(s)) mod B
 
-  Il canale dei nomi è il canale ``"names"``; con V1 (2 bit per variabile) la variabile di rango
-  ``r`` occupa le posizioni ``off + 2r`` e ``off + 2r + 1``.
-- ``function_single_run`` (ablazione): un solo ``off(f) = prf_int(K, "offset", name, n_params)``
-  e un rango unico su tutti i siti della funzione, nell'ordine di §3.9 (canali 1..14, poi i nomi).
-  TODO(ivan): la pipeline non dice se i nomi entrano nel rango unico; qui sì, dopo i canali.
-- ``mcss`` (``positional``): pool «prima tutte le variabili (2 posizioni ciascuna), poi i siti
-  strutturali», in ordine di visita; per il ciclo ``k = i // B`` una permutazione di ``0..B-1``
-  con Fisher-Yates guidato dal flusso ``prf_int(K, "fy", str(j))``, ``j = 0, 1, …`` consumato in
-  ordine (decisione I di §7: le permutazioni dei primi cicli non dipendono da ``N``);
-  ``phi(i) = perm_k[i mod B]``. Fisher-Yates «moderno»: per ``i`` da ``B-1`` a ``1``,
-  ``r = flusso mod (i+1)`` e scambio di ``perm[i]`` e ``perm[r]`` (lo scarto dovuto al modulo su
-  64 bit è trascurabile).
-- Maschera (1B): ``mask(s) = prf_bit(K, "mask", name(f), str(n_params(f)), c, str(rank(s)))``.
+  The names channel is channel ``"names"``; with V1 (2 bits per variable) the variable of rank
+  ``r`` takes positions ``off + 2r`` and ``off + 2r + 1``.
+- ``function_single_run`` (ablation): a single ``off(f) = prf_int(K, "offset", name,
+  n_params)`` and one rank over all the sites of the function, in the order of §3.9 (channels
+  1..14, then the names). The specification does not say whether the names enter the single
+  rank; here they do, after the channels.
+- ``mcss`` (``positional``): pool "first all the variables (2 positions each), then the
+  structural sites", in visit order; for cycle ``k = i // B`` a permutation of ``0..B-1`` with
+  Fisher-Yates driven by the stream ``prf_int(K, "fy", str(j))``, ``j = 0, 1, …`` consumed in
+  order (decision I of §7 of the specification: the permutations of the first cycles do not
+  depend on ``N``); ``phi(i) = perm_k[i mod B]``. "Modern" Fisher-Yates: for ``i`` from
+  ``B-1`` down to ``1``, ``r = stream mod (i+1)`` and swap of ``perm[i]`` and ``perm[r]`` (the
+  bias of the modulo on 64 bits is negligible).
+- Mask (1B): ``mask(s) = prf_bit(K, "mask", name(f), str(n_params(f)), c, str(rank(s)))``.
+
+Attributes:
+    LINKING_MODES: Allowed values of ``linking``.
 """
 
 from __future__ import annotations
@@ -28,23 +35,65 @@ LINKING_MODES = ("function_channel", "function_single_run", "positional")
 
 
 def offset(key: int, fid_name: str, n_params: int, channel: str, b: int) -> int:
-    """``off(f, c)`` di §3.4."""
+    """Returns the offset ``off(f, c)`` of §3.4.
+
+    Args:
+        key: Secret key of the watermark.
+        fid_name: Name of the function (``""`` for ``MODULE``).
+        n_params: Number of parameters of the function.
+        channel: Name of the channel.
+        b: Codeword length ``B``.
+
+    Returns:
+        An index in ``[0, B)``.
+    """
     return prf_int(key, "offset", fid_name, str(n_params), channel) % b
 
 
 def phi_function(key: int, fid_name: str, n_params: int, channel: str, rank: int, b: int) -> int:
-    """Indice del bit per un sito con ``linking=function_channel``."""
+    """Returns the bit index of a site with ``linking=function_channel``.
+
+    Args:
+        key: Secret key of the watermark.
+        fid_name: Name of the function (``""`` for ``MODULE``).
+        n_params: Number of parameters of the function.
+        channel: Name of the channel.
+        rank: Rank of the site in its function and channel.
+        b: Codeword length ``B``.
+
+    Returns:
+        ``(off(f, c) + rank) mod B``.
+    """
     return (offset(key, fid_name, n_params, channel, b) + rank) % b
 
 
 def phi_single_run(key: int, fid_name: str, n_params: int, run_rank: int, b: int) -> int:
-    """Indice del bit con ``linking=function_single_run`` (rango su tutti i canali della
-    funzione)."""
+    """Returns the bit index of a site with ``linking=function_single_run``.
+
+    Args:
+        key: Secret key of the watermark.
+        fid_name: Name of the function (``""`` for ``MODULE``).
+        n_params: Number of parameters of the function.
+        run_rank: Rank of the site over all the channels of the function.
+        b: Codeword length ``B``.
+
+    Returns:
+        ``(off(f) + run_rank) mod B``.
+    """
     return (prf_int(key, "offset", fid_name, str(n_params)) + run_rank) % b
 
 
 def permutations(key: int, n_cycles: int, b: int) -> list[list[int]]:
-    """Le prime ``n_cycles`` permutazioni di ``0..b-1`` (Fisher-Yates sul flusso ``"fy"``)."""
+    """Returns the first permutations of ``0..b-1``, with Fisher-Yates on the stream ``"fy"``.
+
+    Args:
+        key: Secret key of the watermark.
+        n_cycles: Number of permutations.
+        b: Codeword length ``B``.
+
+    Returns:
+        ``n_cycles`` permutations; the stream index ``j`` continues from one to the next.
+    """
     perms: list[list[int]] = []
     j = 0
     for _ in range(n_cycles):
@@ -58,12 +107,32 @@ def permutations(key: int, n_cycles: int, b: int) -> list[list[int]]:
 
 
 def phi_positional(key: int, n_slots: int, b: int) -> list[int]:
-    """Indici dei bit per le ``n_slots`` posizioni del pool di MCSS (§4.1)."""
+    """Returns the bit indices of the positions of the pool of MCSS (§4.1).
+
+    Args:
+        key: Secret key of the watermark.
+        n_slots: Number of positions of the pool.
+        b: Codeword length ``B``.
+
+    Returns:
+        ``perm_k[i mod B]`` for each position ``i``, with ``k = i // B``.
+    """
     n_cycles = -(-n_slots // b) if n_slots else 0
     perms = permutations(key, n_cycles, b)
     return [perms[i // b][i % b] for i in range(n_slots)]
 
 
 def mask(key: int, fid_name: str, n_params: int, channel: str, rank: int) -> int:
-    """Bit di maschera di un sito strutturale (§3.5)."""
+    """Returns the mask bit of a structural site (§3.5).
+
+    Args:
+        key: Secret key of the watermark.
+        fid_name: Name of the function (``""`` for ``MODULE``).
+        n_params: Number of parameters of the function.
+        channel: Name of the channel.
+        rank: Rank of the site in its function and channel.
+
+    Returns:
+        ``0`` or ``1``.
+    """
     return prf_bit(key, "mask", fid_name, str(n_params), channel, str(rank))

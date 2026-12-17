@@ -1,10 +1,12 @@
-"""Disposizione dei voti: per ogni sito, le posizioni della parola di codice che legge e la
-maschera (PIPELINE_metodo.md §3.4–3.6, §4.1). È la stessa in inserimento e rilevazione, perché
-dipende solo dall'``ast`` del codice, dalla chiave e dalla configurazione.
+"""Layout of the votes: for each site, the positions of the codeword it reads, and its mask.
 
-Un ``Slot`` è un sito strutturale (1 bit, maschera se ``mask=on``) o una variabile del canale dei
-nomi (1 bit con V1b/V2/V2b, 2 bit consecutivi con V1 e con V2 a ``names.bits_per_name = 2``; mai
-maschera).
+Reference: §3.4–3.6 and §4.1 of ``PIPELINE_metodo.md`` (the specification of the method). The
+layout is the same in embedding and detection, because it depends only on the ``ast`` of the
+code, on the key and on the configuration.
+
+A ``Slot`` is either a structural site (1 bit, with a mask if ``mask=on``) or a variable of the
+names channel (1 bit with V1b, V2 and V2b, 2 consecutive bits with V1 and with V2 at
+``names.bits_per_name = 2``; never a mask).
 """
 
 from __future__ import annotations
@@ -31,7 +33,15 @@ from multimark.sites import Site, find_sites, loop_form_targets
 
 @dataclass(frozen=True)
 class Slot:
-    """Un sito con le sue posizioni di bit (``indices``) e la maschera (0 per i nomi)."""
+    """A site with its bit positions and its mask.
+
+    Attributes:
+        channel: Name of the channel; ``"names"`` for a variable.
+        indices: Positions of the codeword read by the site (one, or two for 2-bit names).
+        mask: Mask bit; always 0 for the names.
+        site: The structural site, or ``None`` for a variable.
+        name: The variable of the names channel, or ``None`` for a structural site.
+    """
 
     channel: str
     indices: tuple[int, ...]
@@ -41,10 +51,12 @@ class Slot:
 
     @property
     def is_name(self) -> bool:
+        """``True`` if the slot is a variable of the names channel."""
         return self.name is not None
 
     @property
     def key(self) -> tuple:
+        """Key of the site or of the variable, used to compare detections."""
         if self.site is not None:
             return self.site.key
         assert self.name is not None
@@ -52,7 +64,7 @@ class Slot:
 
     @property
     def uid(self) -> tuple:
-        """Chiave univoca anche con ``fid`` duplicati (``Site.uid``, ``NameSite.uid``)."""
+        """Unique key even with duplicate ``fid`` (``Site.uid``, ``NameSite.uid``)."""
         if self.site is not None:
             return self.site.uid
         assert self.name is not None
@@ -61,7 +73,15 @@ class Slot:
 
 @dataclass(frozen=True)
 class Vote:
-    """Voto di un sito su una posizione: ``value`` già smascherato, peso ``weight``."""
+    """Vote of a site on one position of the codeword.
+
+    Attributes:
+        index: Position of the codeword.
+        value: Voted bit, already unmasked.
+        weight: Weight of the vote (weight of the channel, 1.0 by default).
+        slot: Slot that casts the vote.
+        value_read: Value read from the code before unmasking (for a 2-bit name, both bits).
+    """
 
     index: int
     value: int
@@ -72,36 +92,75 @@ class Vote:
 
 @dataclass
 class Layout:
+    """Slots of a code and length of the codeword.
+
+    Attributes:
+        slots: All the slots, in the order of the linking mode.
+        b: Codeword length ``B``.
+    """
     slots: list[Slot]
     b: int
 
     @property
     def structural(self) -> list[Slot]:
+        """Slots of the structural sites."""
         return [s for s in self.slots if not s.is_name]
 
     @property
     def names(self) -> list[Slot]:
+        """Slots of the variables of the names channel."""
         return [s for s in self.slots if s.is_name]
 
     @property
     def n_bits(self) -> int:
-        """``N`` di §3.9: voti potenziali (2 per variabile con V1 e con 2 bit per nome)."""
+        """``N`` of §3.9: potential votes (2 per variable with V1 and with 2 bits per name)."""
         return sum(len(s.indices) for s in self.slots)
 
 
 def name_width(cfg: Config) -> int:
-    """Posizioni di bit per variabile: 2 con V1 (stile) e con V2 a 2 bit per nome (MD27)."""
+    """Returns the number of bit positions per variable.
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        2 with V1 (style) and with V2 at 2 bits per name (deviation MD27 from the MCSS paper, in
+        ``docs/mcss_deviations.md``), otherwise 1.
+    """
     if cfg.names_variant == "V1":
         return 2
     return cfg.names_bits_per_name if cfg.names_variant == "V2" else 1
 
 
 def read_options(cfg: Config) -> ReadOptions:
+    """Returns the reading options of a configuration (``Config.read_options``).
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        The reading options.
+    """
     return cfg.read_options
 
 
 def build_layout(index: AstIndex, cfg: Config, key: int) -> Layout:
-    """Siti del codice e loro posizioni di bit secondo ``cfg.linking`` (§3.4, §4.1)."""
+    """Finds the sites of a code and their bit positions according to ``cfg.linking``.
+
+    See §3.4 and §4.1 of the specification. With ``positional`` (``mcss``) the pool is first all
+    the variables, then the structural sites, each in visit order; with ``function_single_run``
+    the names follow the structural sites in the single rank of their function; with
+    ``function_channel`` (the base of ``multimark``) each channel of each function has its own
+    offset. With V2b a variable takes the position given by ``names.name_slot``.
+
+    Args:
+        index: Index of the module.
+        cfg: Configuration.
+        key: Secret key of the watermark.
+
+    Returns:
+        The layout of the code.
+    """
     b = cfg.codeword_length
     sites = find_sites(index, read_options(cfg))
     names: list[NameSite] = []
@@ -118,6 +177,7 @@ def build_layout(index: AstIndex, cfg: Config, key: int) -> Layout:
     use_mask = cfg.mask == "on"
 
     def smask(site: Site) -> int:
+        """Returns the mask bit of a structural site, or 0 with ``mask=off``."""
         if not use_mask:
             return 0
         return site_mask(key, site.unit.name, site.unit.n_params, site.channel, site.rank)
@@ -158,7 +218,6 @@ def build_layout(index: AstIndex, cfg: Config, key: int) -> Layout:
                 )
             slots.append(Slot("names", indices, name=ns))
         return Layout(slots, b)
-    # function_channel (base di multimark)
     for s in sites:
         idx = phi_function(key, s.unit.name, s.unit.n_params, s.channel, s.rank, b)
         slots.append(Slot(s.channel, (idx,), smask(s), site=s))
@@ -173,8 +232,17 @@ def build_layout(index: AstIndex, cfg: Config, key: int) -> Layout:
 
 
 def name_value(slot: Slot, key: int, cfg: Config) -> Optional[int]:
-    """Valore letto di una variabile: bit (V1b/V2/V2b), stile a 2 bit (V1) o 2 bit PRF (V2 con
-    ``names.bits_per_name = 2``); ``None`` se lo stile non si legge."""
+    """Reads the value of a variable of the names channel.
+
+    Args:
+        slot: Slot of a variable.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+
+    Returns:
+        The bit (V1b, V2, V2b), the 2-bit style (V1) or the 2 PRF bits (V2 with
+        ``names.bits_per_name = 2``); ``None`` if the style cannot be read.
+    """
     assert slot.name is not None
     name = slot.name.name
     if cfg.names_variant in ("V2", "V2b"):
@@ -187,8 +255,19 @@ def name_value(slot: Slot, key: int, cfg: Config) -> Optional[int]:
 def read_votes(
     layout: Layout, key: int, cfg: Config, weights: Optional[dict[str, float]] = None
 ) -> list[Vote]:
-    """Voti di tutti i siti (§3.10): ``b(s) XOR mask(s)`` per i siti strutturali, il bit o lo
-    stile della variabile per i nomi; i valori non leggibili non votano."""
+    """Reads the votes of all the sites (§3.10).
+
+    Args:
+        layout: Layout of the code.
+        key: Secret key of the watermark.
+        cfg: Configuration.
+        weights: Weight of each channel; 1.0 for a channel that is missing, or for all if ``None``.
+
+    Returns:
+        The votes: ``b(s) XOR mask(s)`` for the structural sites, the bit or the style of the
+        variable for the names (a 2-bit value gives two votes, high bit first). Values that cannot
+        be read do not vote.
+    """
     votes: list[Vote] = []
     for slot in layout.slots:
         w = (weights or {}).get(slot.channel, 1.0)
