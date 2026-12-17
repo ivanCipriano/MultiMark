@@ -1,15 +1,34 @@
-"""Opzione ``canonical.same_kind = binding_order`` (§3.11 [v1.3.2], MD28): nei canali 2 e 3 un
-confronto fra due ``Name`` è un sito, con forma canonica dall'ordine dei primi binding.
+"""Tests of the option ``canonical.same_kind = binding_order`` (§3.11 [v1.3.2], MD28).
 
-Proprietà verificate:
+The section is that of ``PIPELINE_metodo.md``, the specification of the method, version 1.3.2;
+MD28 is a deviation from the MCSS paper, listed in ``docs/mcss_deviations.md``. With the option,
+in channels 2 and 3 a comparison between two ``Name`` nodes is a site, whose canonical form comes
+from the order of the first bindings.
 
-- lettura: parametri prima delle variabili locali, poi ordine di visita del primo binding; nessun
-  sito senza binding nello scope dell'unità, con la stessa variabile, con variabili di
-  comprehension o di un ciclo ``list_comp``, con un primo binding ``NamedExpr``;
-- non interferenza: per tutte le ``2^k`` scritture dei siti l'insieme dei siti resta quello di
-  partenza e ogni sito rilegge il valore scritto;
-- indipendenza dai nomi: una rinomina coerente di tutte le variabili non cambia nessun bit letto;
-- inserimento e rilevazione con l'opzione attiva (e con 2 bit per nome).
+Properties checked:
+
+- reading: parameters before local variables, then visit order of the first binding; no site
+  without a binding in the scope of the unit, with the same variable, with variables of a
+  comprehension or of a ``list_comp`` loop, or with a first binding that is a ``NamedExpr``;
+- non-interference: for all the ``2^k`` writings of the sites the set of sites stays the initial
+  one and every site reads back the written value;
+- name independence: a consistent renaming of all the variables changes no bit read;
+- embedding and detection with the option (and with 2 bits per name).
+
+Attributes:
+    BO: Reading options with ``same_kind="binding_order"``.
+    FIXTURE: Failures of P2; the tests use their original programs.
+    SETTINGS: Hypothesis settings of the property tests (30 examples, no deadline).
+    COMBOS: Fragments for the ``2^k`` writings, by name:
+
+        - ``ternary_walrus``: a ternary with a ``NamedExpr`` in the condition (form 1 moves
+          ``x`` before ``m``);
+        - ``list_comp_compares``: ``list_comp`` in both forms with comparisons in the element;
+        - ``else_return_nested_if``: ``else_return`` and ``nested_if`` that move comparisons
+          between variables;
+        - ``aug_and_loop``: ``aug_assign``, ``range_zero`` and comparisons inside a ``for``;
+        - ``nested_scopes``: a nested function and a lambda;
+        - ``module_code``: module code.
 """
 
 from __future__ import annotations
@@ -42,6 +61,15 @@ SETTINGS = settings(max_examples=30, deadline=None, suppress_health_check=[Healt
 
 
 def _compares(code: str, options: ReadOptions = BO) -> list[tuple[str, int]]:
+    """Returns the comparison sites of a snippet, as text and value.
+
+    Args:
+        code: Snippet, dedented here.
+        options: Reading options.
+
+    Returns:
+        ``(text of the comparison, value)`` of every site of channels 2 and 3, in site order.
+    """
     sites = find_sites(AstIndex.from_code(textwrap.dedent(code).lstrip("\n")), options)
     return [
         (ast.unparse(s.node), s.value)
@@ -50,30 +78,34 @@ def _compares(code: str, options: ReadOptions = BO) -> list[tuple[str, int]]:
     ]
 
 
-# ---------------------------------------------------------------------- lettura
-
-
 def test_order_params_then_visit_order() -> None:
+    """Checks the canonical order: parameters, then visit order of the first binding.
+
+    The sites come in the output order of §3.9: first channel 2, then channel 3.
+    """
     code = """
         def f(a, b):
             c = a
             d = b
             return a < b, b < a, c == a, a != c, d >= c, c > d
         """
-    # ordine di uscita di §3.9: prima il canale 2, poi il 3
     assert _compares(code) == [
         ("a < b", 0), ("b < a", 1), ("d >= c", 1), ("c > d", 0), ("c == a", 1), ("a != c", 0),
     ]  # fmt: skip
 
 
 def test_off_keeps_name_pairs_out() -> None:
+    """Checks that without the option comparisons between two names are not sites."""
     code = "def f(a, b):\n    return a < b, a == b\n"
     assert _compares(code, ReadOptions()) == []
     assert len(_compares(code)) == 2
 
 
 def test_parameters_before_locals_across_scopes() -> None:
-    # ``t`` è legato prima della ``lambda``, ma ``p`` è un parametro: viene prima
+    """Checks that a parameter comes before a local variable of an enclosing scope.
+
+    ``t`` is bound before the ``lambda``, but ``p`` is a parameter: it comes first.
+    """
     code = """
         def f(a):
             t = a
@@ -86,6 +118,7 @@ def test_parameters_before_locals_across_scopes() -> None:
 
 
 def test_module_level_code() -> None:
+    """Checks comparisons between names in module code."""
     code = "n = int(input())\nm = n + 1\nprint(n < m, m == n)\n"
     assert _compares(code) == [("n < m", 0), ("m == n", 1)]
 
@@ -93,27 +126,36 @@ def test_module_level_code() -> None:
 @pytest.mark.parametrize(
     "code",
     [
-        "N = 3\n\n\ndef f(a):\n    return a < N\n",  # nome di modulo letto in una funzione
-        "def f(a):\n    return a < len\n",  # builtin
-        "def f(a):\n    return a < zeta\n",  # non definito
-        "def f(a):\n    return a == a\n",  # stessa variabile
-        "def f(a):\n    global g\n    g = 1\n    return a < g\n",  # global
-        "def f(a):\n    import os\n    os = a\n    return a < os\n",  # binding non di variabile
-        "def f(a):\n    def g():\n        pass\n    return a == g\n",  # def
-        "class C:\n    u = 1\n    v = 2\n    w = u < v\n",  # attributi di classe
-        "def f(xs, y):\n    return [x < y for x in xs]\n",  # variabile di comprehension
-        # bersaglio di un ciclo con il solo append (forma 0 di list_comp)
+        "N = 3\n\n\ndef f(a):\n    return a < N\n",
+        "def f(a):\n    return a < len\n",
+        "def f(a):\n    return a < zeta\n",
+        "def f(a):\n    return a == a\n",
+        "def f(a):\n    global g\n    g = 1\n    return a < g\n",
+        "def f(a):\n    import os\n    os = a\n    return a < os\n",
+        "def f(a):\n    def g():\n        pass\n    return a == g\n",
+        "class C:\n    u = 1\n    v = 2\n    w = u < v\n",
+        "def f(xs, y):\n    return [x < y for x in xs]\n",
         "def f(xs, y):\n    out = []\n    for x in xs:\n        out.append(x < y)\n"
         "    return out\n",
-        # primo binding NamedExpr
         "def f(a):\n    if (m := a):\n        x = 1\n    else:\n        x = 2\n    return x < m\n",
     ],
 )
 def test_not_a_site(code: str) -> None:
+    """Checks the comparisons between names that are not sites.
+
+    The cases, in order: a module name read in a function; a builtin; an undefined name; the same
+    variable; a ``global``; a binding that is not a variable (``import``); a ``def``; class
+    attributes; a comprehension variable; the target of a loop with only the append (form 0 of
+    ``list_comp``); a first binding that is a ``NamedExpr``.
+
+    Args:
+        code: Code to read.
+    """
     assert _compares(code) == []
 
 
 def test_loop_target_outside_append_loop_is_a_site() -> None:
+    """Checks that the target of an ordinary loop can be part of a site."""
     code = (
         "def f(n, k):\n    for i in range(n):\n        if i < k:\n            k = i\n    return k\n"
     )
@@ -121,6 +163,7 @@ def test_loop_target_outside_append_loop_is_a_site() -> None:
 
 
 def test_options_validation() -> None:
+    """Checks the validation of the option in ``ReadOptions`` and ``Config``."""
     with pytest.raises(ValueError):
         ReadOptions(same_kind="text")
     with pytest.raises(ValueError):
@@ -132,10 +175,7 @@ def test_options_validation() -> None:
     assert multimark_base().canonical_same_kind == mcss_profile().canonical_same_kind == "off"
 
 
-# ---------------------------------------------------------------------- 2^k scritture
-
 COMBOS = {
-    # ternario con NamedExpr nella condizione: la forma 1 sposta ``x`` prima di ``m``
     "ternary_walrus": """
         def f(a, b):
             if (m := a + 1):
@@ -144,7 +184,6 @@ COMBOS = {
                 x = b
             return x < m, x < b, a <= b
         """,
-    # list_comp nelle due forme con confronti nell'elemento
     "list_comp_compares": """
         def f(xs, y):
             w = y
@@ -154,7 +193,6 @@ COMBOS = {
             res = [y == z for z in xs]
             return out, res, y > w
         """,
-    # else_return e nested_if che spostano confronti fra variabili
     "else_return_nested_if": """
         def f(a, b, c):
             t = a + 1
@@ -166,7 +204,6 @@ COMBOS = {
                         t = b
                 return t >= a
         """,
-    # aug_assign, range_zero e confronti dentro un for
     "aug_and_loop": """
         def f(a, b):
             s = 0
@@ -176,7 +213,6 @@ COMBOS = {
                     s += 2
             return s == b
         """,
-    # funzione annidata e lambda
     "nested_scopes": """
         def f(a, b):
             def g(c):
@@ -184,7 +220,6 @@ COMBOS = {
             h = lambda p: p > b
             return g, h
         """,
-    # codice di modulo
     "module_code": """
         n = int(input())
         m = n + 1
@@ -199,6 +234,11 @@ COMBOS = {
 
 @pytest.mark.parametrize("name", list(COMBOS))
 def test_all_writes_keep_site_set(name: str) -> None:
+    """Checks every writing of the sites of a fragment.
+
+    Args:
+        name: Name of the fragment in ``COMBOS``.
+    """
     code = textwrap.dedent(COMBOS[name]).lstrip("\n")
     index = AstIndex.from_code(code)
     sites = find_sites(index, BO)
@@ -216,17 +256,30 @@ def test_all_writes_keep_site_set(name: str) -> None:
         assert [s.value for s in after] == list(bits), (name, bits, new)
 
 
-# ---------------------------------------------------------------------- rinomina
-
-
 def _reading(code: str, options: ReadOptions) -> list[tuple]:
+    """Returns the key and the value of every site of a code.
+
+    Args:
+        code: Source code.
+        options: Reading options.
+
+    Returns:
+        ``(key, value)`` of every site.
+    """
     return [(s.key, s.value) for s in find_sites(AstIndex.from_code(code), options)]
 
 
 def _check_renaming(code: str, seed: int) -> None:
-    """Per nome: nessun bit cambia, in nessun canale. Per variabile (omonime separate): nessun bit
-    cambia fuori da ``list_comp``, la cui condizione su ``x`` (MD12) dipende per costruzione dai
-    nomi (la forma col ciclo lega ``x`` nello scope della funzione)."""
+    """Checks that renaming the variables does not change the bits read.
+
+    By name: no bit changes, in any channel. By variable (variables with the same name separated):
+    no bit changes outside ``list_comp``, whose condition on ``x`` (MD12) depends on the names by
+    construction (the loop form binds ``x`` in the scope of the function).
+
+    Args:
+        code: Source code.
+        seed: Seed of the renaming.
+    """
     by_name, _ = rename_all_variables(code, seed, split_scopes=False)
     by_var, _ = rename_all_variables(code, seed, split_scopes=True)
     for options in (ReadOptions(), BO):
@@ -249,6 +302,14 @@ def _check_renaming(code: str, seed: int) -> None:
 def test_renaming_keeps_every_bit_synthetic(
     seed: int, n_statements: int, n_functions: int, rename_seed: int
 ) -> None:
+    """Checks the renaming on synthetic fragments with comparisons between names.
+
+    Args:
+        seed: Seed of the fragment.
+        n_statements: Number of statements per function.
+        n_functions: Number of functions.
+        rename_seed: Seed of the renaming.
+    """
     code = generate(seed, n_statements, n_functions, name_compares=True)
     _check_renaming(code, rename_seed)
 
@@ -256,28 +317,45 @@ def test_renaming_keeps_every_bit_synthetic(
 @SETTINGS
 @given(rename_seed=st.integers(0, 10**6))
 def test_renaming_keeps_every_bit_combos(rename_seed: int) -> None:
+    """Checks the renaming on the fragments of ``COMBOS``.
+
+    Args:
+        rename_seed: Seed of the renaming.
+    """
     for code in COMBOS.values():
         _check_renaming(textwrap.dedent(code).lstrip("\n"), rename_seed)
 
 
 def test_renaming_keeps_every_bit_fixture() -> None:
+    """Checks the renaming on the programs of the fixture."""
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     for i, row in enumerate(rows):
         _check_renaming(row["original_code"], i)
 
 
 def test_renaming_actually_changes_names() -> None:
+    """Checks that the renaming really changes the names.
+
+    Five names change (``a``, ``b``, ``c``, ``p``, ``h``; ``g`` is a ``def``) and the three sites
+    (``c < a``, ``p > b`` of channel 2, ``a == b`` of channel 3) keep their values.
+    """
     code = textwrap.dedent(COMBOS["nested_scopes"]).lstrip("\n")
     new, n = rename_all_variables(code, 1)
-    assert n == 5 and "zq" in new and " a " not in new  # a, b, c, p, h (g è un def)
-    # c < a, p > b (canale 2), a == b (canale 3)
+    assert n == 5 and "zq" in new and " a " not in new
     assert [v for _, v in _compares(new)] == [v for _, v in _compares(code)] == [1, 1, 0]
 
 
-# ---------------------------------------------------------------------- inserimento
-
-
 def _roundtrip(code: str, key: int, cfg: Config) -> None:
+    """Checks embedding and detection of a code.
+
+    Every site is written and the agreement misses only the wrong names; without wrong names the
+    decoded message is never wrong, and it is right when the codeword is fully covered.
+
+    Args:
+        code: Source code.
+        key: Watermark key; it also seeds the message.
+        cfg: Configuration.
+    """
     msg = [random.Random(key).getrandbits(1) for _ in range(cfg.message_bits)]
     r = embed(code, msg, key, cfg)
     assert r.status in ("OK", "PARTIAL"), (r.reason, r.extra.get("error"))
@@ -303,6 +381,15 @@ def _roundtrip(code: str, key: int, cfg: Config) -> None:
 def test_roundtrip_with_binding_order(
     seed: int, n_statements: int, n_functions: int, key: int, bits_per_name: int
 ) -> None:
+    """Checks the round trip with the option on synthetic fragments.
+
+    Args:
+        seed: Seed of the fragment.
+        n_statements: Number of statements per function.
+        n_functions: Number of functions.
+        key: Watermark key.
+        bits_per_name: Bits per name.
+    """
     cfg = multimark_base().with_(
         canonical_same_kind="binding_order", names_bits_per_name=bits_per_name
     )
@@ -311,12 +398,18 @@ def test_roundtrip_with_binding_order(
 
 @pytest.mark.parametrize("name", list(COMBOS))
 def test_roundtrip_combos(name: str) -> None:
+    """Checks the round trip with the option and 2 bits per name on a fragment.
+
+    Args:
+        name: Name of the fragment in ``COMBOS``.
+    """
     cfg = multimark_base().with_(canonical_same_kind="binding_order", names_bits_per_name=2)
     for key in range(6):
         _roundtrip(textwrap.dedent(COMBOS[name]).lstrip("\n"), key, cfg)
 
 
 def test_more_sites_than_off() -> None:
+    """Checks that the option only adds comparison sites."""
     code = generate(7, 30, 2, name_compares=True)
     off = find_sites(AstIndex.from_code(code), ReadOptions())
     on = find_sites(AstIndex.from_code(code), BO)
@@ -327,15 +420,16 @@ def test_more_sites_than_off() -> None:
 
 
 def test_synthetic_default_unchanged() -> None:
-    # senza name_compares i frammenti sono quelli di sempre (log di P1 e test esistenti)
+    """Checks that without ``name_compares`` the fragments are those of before.
+
+    They are the fragments of the P1 logs and of the existing tests.
+    """
     assert generate(3, 12, 2) == generate(3, 12, 2, name_compares=False)
     assert " < flag" not in generate(3, 12, 2)
 
 
-# ---------------------------------------------------------------------- inventario
-
-
 def test_inventory_same_kind() -> None:
+    """Checks the counts of the inventory with the option."""
     from multimark.inventory import inventory_code
 
     code = "def f(a, b):\n    c = a\n    return a < b, c == b\n"
@@ -347,6 +441,13 @@ def test_inventory_same_kind() -> None:
 
 
 def test_inventory_cli_same_kind(tmp_path: Path) -> None:
+    """Checks the option of the inventory command line.
+
+    With ``--canonical paper`` the option is rejected.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from multimark.cli.inventory import main
 
     inp = tmp_path / "in.jsonl"

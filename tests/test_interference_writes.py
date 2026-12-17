@@ -1,8 +1,32 @@
-"""Non interferenza (§3.3.2 punto 3, criteri di accettazione di P1 [v1.2]).
+"""Non-interference (§3.3.2 item 3, acceptance criteria of P1 [v1.2]).
 
-Frammenti che combinano canali vecchi e nuovi sugli stessi nodi: per **tutte** le ``2^k``
-scritture possibili dei ``k`` siti, l'insieme dei siti ``(fid, canale, rango)`` resta quello di
-partenza e ogni sito rilegge il valore scritto.
+The section is that of ``PIPELINE_metodo.md``, the specification of the method, version 1.2.
+Fragments that combine old and new channels on the same nodes: for **all** the ``2^k`` possible
+writings of the ``k`` sites, the set of sites ``(fid, channel, rank)`` stays the initial one and
+every site reads back the written value.
+
+Attributes:
+    COMBOS: The fragments, by name:
+
+        - ``and_return_then_statements``: ``if a and b: return X`` and statements after it
+          (``else_return`` wins, ``nested_if`` is excluded);
+        - ``list_call_and_list_comp``: ``L = list()`` and an append loop (neither ``empty_coll``
+          nor ``list_comp``), and ``L = []`` and a loop (``list_comp``);
+        - ``aug_inside_range``: ``x = x + 1`` inside a ``for`` over ``range(0, x + 1)``;
+        - ``ternary_after_else_return``: a ternary as the statement after an ``if`` that ends
+          with ``return`` (rule ``_ifish``: that ``if`` is not an ``else_return`` site in either
+          form of the ternary);
+        - ``ternary_after_else_return_with_more``: a ternary after an ``else_return`` followed
+          by other statements (the site stays);
+        - ``else_return_with_comprehension``: an ``else_return`` in form 0 with a
+          ``list_comp`` and an ``empty_coll`` in the ``else``;
+        - ``nested_if_with_compare``: a ``nested_if`` with sites in the tests and in the body;
+        - ``nested_if_with_ternary_body``: a ``nested_if`` whose body is a ternary (rule
+          ``_ifish``);
+        - ``square_operand_slice``: ``square``, ``operand_order`` and a slice in the same
+          computation;
+        - ``ternary_branches_empty_coll``: a ternary with empty collections in the branches and
+          a comparison with ``None`` in the test.
 """
 
 from __future__ import annotations
@@ -18,7 +42,6 @@ from multimark.rewrite import WriteRequest, write_structural
 from multimark.sites import find_sites
 
 COMBOS = {
-    # if a and b: return X + istruzioni dopo (else_return vince, nested_if escluso)
     "and_return_then_statements": """
         def f(a, b, x):
             if a and b:
@@ -26,7 +49,6 @@ COMBOS = {
             y = x + 1
             return None
         """,
-    # L = list() + ciclo con append (né empty_coll né list_comp) e L = [] + ciclo (list_comp)
     "list_call_and_list_comp": """
         def f(a):
             out = list()
@@ -37,15 +59,12 @@ COMBOS = {
                 res.append(w * 2)
             return out, res
         """,
-    # x = x + 1 dentro un for su range(0, x + 1)
     "aug_inside_range": """
         def f(x):
             for i in range(0, x + 1):
                 x = x + 1
             return x
         """,
-    # ternario come istruzione dopo un if che termina con return (regola _ifish: non è un sito
-    # else_return in nessuna delle due forme del ternario)
     "ternary_after_else_return": """
         def f(c, n):
             if c is None:
@@ -56,7 +75,6 @@ COMBOS = {
                 y = 0
             return y
         """,
-    # ternario come istruzione dopo un else_return seguito da altro (il sito resta)
     "ternary_after_else_return_with_more": """
         def f(c, n):
             if c is None:
@@ -68,7 +86,6 @@ COMBOS = {
                 y = 0
             return y, z
         """,
-    # else_return in forma 0 con un list_comp e un empty_coll nell'else
     "else_return_with_comprehension": """
         def f(c, a):
             if c:
@@ -78,7 +95,6 @@ COMBOS = {
                 extra = {}
                 return out, extra
         """,
-    # nested_if con siti nei test e nel corpo
     "nested_if_with_compare": """
         def f(a, b, x):
             if a < 1:
@@ -86,7 +102,6 @@ COMBOS = {
                     x = x - 1
             return x
         """,
-    # nested_if con corpo ternario (regola _ifish)
     "nested_if_with_ternary_body": """
         def f(a, b, n):
             if a and b:
@@ -96,14 +111,12 @@ COMBOS = {
                     y = 0
             return None
         """,
-    # square, operand_order e slice nello stesso calcolo
     "square_operand_slice": """
         def f(x, data):
             y = x * x + 1
             z = data[0:x ** 2]
             return y, z, 2 * x
         """,
-    # ternario con rami vuoti e confronto con None nel test
     "ternary_branches_empty_coll": """
         def f(a):
             if a is None:
@@ -117,6 +130,11 @@ COMBOS = {
 
 @pytest.mark.parametrize("name", list(COMBOS))
 def test_all_writes_keep_site_set(name: str) -> None:
+    """Checks every writing of the sites of a fragment.
+
+    Args:
+        name: Name of the fragment in ``COMBOS``.
+    """
     code = textwrap.dedent(COMBOS[name]).lstrip("\n")
     index = AstIndex.from_code(code)
     sites = find_sites(index, ReadOptions())
@@ -132,7 +150,9 @@ def test_all_writes_keep_site_set(name: str) -> None:
 
 
 def test_expected_channels_in_combos() -> None:
+    """Checks that the fragments contain, or exclude, the expected channels."""
     def channels(name: str) -> set[str]:
+        """Returns the channels of the sites of a fragment of ``COMBOS``."""
         code = textwrap.dedent(COMBOS[name]).lstrip("\n")
         return {s.channel for s in find_sites(AstIndex.from_code(code), ReadOptions())}
 

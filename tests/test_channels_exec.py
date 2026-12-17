@@ -1,8 +1,12 @@
-"""«Cambio di forma = stesso output» (§2 P1, criteri di accettazione; casi limite di §3.3.1b).
+"""A change of form gives the same output (§2 P1, acceptance criteria; edge cases of §3.3.1b).
 
-Per ogni frammento con un ``main`` eseguibile: si invertono i siti uno alla volta e tutti insieme
-(``rewrite.write_structural``), si esegue ogni versione in un processo separato (timeout 5 s,
-senza sandbox: sono frammenti scritti da noi) e l'output deve coincidere con quello dell'originale.
+The sections are those of ``PIPELINE_metodo.md``, the specification of the method. For every
+fragment with a runnable ``main``: the sites are flipped one at a time and all together
+(``rewrite.write_structural``), every version runs in a separate process (timeout 5 s, without a
+sandbox: the fragments are our own) and its output must equal that of the original.
+
+Attributes:
+    FRAGMENTS: One runnable fragment per channel, with sites of that channel and its edge cases.
 """
 
 from __future__ import annotations
@@ -187,6 +191,14 @@ FRAGMENTS: dict[str, str] = {
 
 
 def _run(code: str) -> str:
+    """Runs the ``main`` of a fragment in a separate Python process.
+
+    Args:
+        code: Fragment that defines ``main``.
+
+    Returns:
+        The standard output of the process.
+    """
     source = code + "\n\nif __name__ == '__main__':\n    main()\n"
     proc = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, timeout=5)
     assert proc.returncode == 0, proc.stderr
@@ -195,6 +207,11 @@ def _run(code: str) -> str:
 
 @pytest.mark.parametrize("channel", list(FRAGMENTS))
 def test_form_change_keeps_output(channel: str) -> None:
+    """Checks that flipping the sites of a fragment does not change its output.
+
+    Args:
+        channel: Channel of the fragment.
+    """
     code = textwrap.dedent(FRAGMENTS[channel]).lstrip("\n")
     index = AstIndex.from_code(code)
     sites = find_sites(index, ReadOptions())
@@ -210,10 +227,14 @@ def test_form_change_keeps_output(channel: str) -> None:
 
 
 def test_every_channel_has_an_execution_fragment() -> None:
+    """Checks that every channel has a fragment."""
     assert set(FRAGMENTS) == set(CHANNELS)
 
 
 def test_square_float_values_are_identical() -> None:
-    # §3.3.1b: x*x e x**2 coincidono su CPython per questi float (si misura e si riporta).
+    """Checks that ``x*x`` and ``x**2`` are equal on CPython for these floats.
+
+    §3.3.1b: the equality is measured and reported.
+    """
     for x in (0.1, 1.1, 7.25, -3.3, 1e154, 2.0**0.5):
         assert x * x == x**2
