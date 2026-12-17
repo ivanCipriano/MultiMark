@@ -1,32 +1,58 @@
-"""Attacchi dimostrativi per la pagina web del dimostratore (P7.d), solo Python.
+"""Demonstration attacks for the web page of the demonstrator (step P7.d), Python only.
 
-Sono copie della logica degli attacchi **deterministici** del benchmark ``wm-bench`` (commit
-``8f5588a``, ``src/bench/attacks/``), senza importare niente da lì e senza dipendenze nuove: il
-benchmark analizza il codice con tree-sitter, qui si usano ``ast`` e ``tokenize`` della libreria
-standard (e ``libcst`` per le rinomine, come nel benchmark). Ogni attacco dice nel docstring da
-quale file e funzione viene e in cosa differisce. Le posizioni dei nodi vengono da ``ast`` invece
-che da tree-sitter: in casi limite (parentesi, commenti in coda ai blocchi) il testo prodotto può
-differire da quello del benchmark. **I risultati della tesi vengono dal benchmark, non da qui.**
+Origin: copies of the logic of the **deterministic** attacks of the wm-bench benchmark, at
+commit ``8f5588a`` (branch ``posthoc-multimark``), files
+``src/bench/attacks/{t1,t2,t3,t4}/*.py`` and ``src/bench/attacks/tools.py``; see the row of
+``PROVENANCE.md`` for the full list. Nothing is imported from the benchmark and there is no new
+dependency: the benchmark parses the code with tree-sitter, here ``ast`` and ``tokenize`` of the
+standard library are used (and ``libcst`` for the renamings, as in the benchmark). Each attack
+says in its docstring which file and function it comes from and how it differs. The positions
+of the nodes come from ``ast`` instead of tree-sitter: in edge cases (parentheses, comments at
+the end of blocks) the text produced may differ from that of the benchmark. **The results of the
+thesis come from the benchmark, not from here.**
 
-Le scelte casuali usano ``random.Random(seed)`` con il seme fisso ``DEMO_SEED``, mostrato nella
-pagina (nel benchmark il seme è ``derive_seed(global_seed, "attack", attack_id, params_hash,
-sample_id)``, SPEC §18). Stesso codice, stessi parametri e stesso seme danno lo stesso risultato.
+The random choices use ``random.Random(seed)`` with the fixed seed ``DEMO_SEED``, shown in the
+page (in the benchmark the seed is ``derive_seed(global_seed, "attack", attack_id, params_hash,
+sample_id)``, §18 of the specification of the benchmark). Same code, same parameters and same
+seed give the same result.
 
-T1.1 (``black``), T1.2 (``ruff --fix``) e T4.1 (``python-minifier``) usano gli strumenti del
-benchmark, con le stesse versioni, dall'extra ``demo``; si importano o si lanciano solo qui e, se
-mancano, l'attacco è disattivato (``unavailable``).
+T1.1 (black), T1.2 (``ruff --fix``) and T4.1 (python-minifier) use the tools of the benchmark,
+with the same versions, from the extra ``demo``; they are imported or run only here and, if they
+are missing, the attack is disabled (``unavailable``).
 
-Non ci sono: T2.2 e T2.3, che usano un LLM; T4.2, solo JavaScript; T1.3 ``insert`` e T1.4
-``natural``, che usano le raccolte di commenti e di nomi del benchmark (fase ``attack_pools``). Di
-T2.1 c'è solo il catalogo AST (le regole Ruff mancano). T3.1 (ri-marcatura con una
-seconda chiave) è ``remark``: per i metodi post-hoc il benchmark riapplica il metodo con la chiave
-``k2``, senza LLM.
+Not included: T2.2 and T2.3, which use an LLM; T4.2, JavaScript only; T1.3 ``insert`` and T1.4
+``natural``, which use the comment and name pools of the benchmark (phase ``attack_pools``). Of
+T2.1 there is only the AST catalog (the Ruff rules are missing). T3.1 (re-marking with a second
+key) is ``remark``: for the post-hoc methods the benchmark applies the method again with the key
+``k2``, without an LLM.
+
+Attributes:
+    DEMO_SEED: Fixed seed of the attacks.
+    APPLIED: Status of an attack that changed the code.
+    UNCHANGED: Status of an attack that found nothing to change.
+    NOT_APPLICABLE: Status of an attack that does not apply to the code.
+    TOOL_ERROR: Status of an attack that failed; the code is left unchanged.
+    RESERVED: Keywords, soft keywords and builtins: never used as new names. The soft keywords
+        are those of ``keyword.softkwlist`` of Python 3.11 (the environment of the benchmark),
+        written out because the list is empty in Python 3.9.
+    FUNCTIONS: Node types of function definitions.
+    CATALOG: The rules of the AST catalog of T2.1, in the fixed order of application
+        (``CATALOG`` of ``t2/refactor.py``, Python entries).
+    FUNCTION_POOL: Human-written functions for the dilution: MBPP ``task_id`` 2, 5, 8, 9 (field
+        ``code``), from the fixture ``tests/fixtures/tiny_functions.jsonl`` (see
+        ``PROVENANCE.md``; license CC BY 4.0). The benchmark uses the pool of the phase
+        ``function_pools``.
+    POSITIONS: Positions of the functions added by the dilution.
+    DEMO_EXTRA_HINT: Text shown when a tool of the extra ``demo`` is missing.
+    TOOL_PINS: Versions of the external tools of the extra ``demo``, as pinned in the benchmark
+        (``requirements-bench-core.lock`` of wm-bench at ``8f5588a``).
+    RUFF_TIMEOUT_S: Time limit of a run of ruff, in seconds.
+    REMARK_ID: Identifier of the re-marking attack.
+    ATTACK_NOTE: Fixed note of the page (the attacks left out by point 1 of step P7.d, see
+        above).
+    ATTACKS: The attacks of the page, by identifier.
 """
 
-# Origine: wm-bench@8f5588a:src/bench/attacks/{t1,t2,t3,t4}/*.py e attacks/tools.py (vedi
-# PROVENANCE.md); modifiche:
-# logica ricopiata con ast/tokenize al posto di tree-sitter, solo Python, seme fisso, differenze
-# nel docstring di ogni attacco.
 
 from __future__ import annotations
 
@@ -60,10 +86,16 @@ APPLIED, UNCHANGED, NOT_APPLICABLE, TOOL_ERROR = (
 )
 
 
-# ============================================================================ tipi
 @dataclass(frozen=True)
 class ParamSpec:
-    """Parametro di un attacco nella pagina: ``choices`` (menu) o testo libero."""
+    """Parameter of an attack in the page: a menu (``choices``) or free text.
+
+    Attributes:
+        name: Name of the parameter.
+        label: Label shown in the page.
+        default: Default value.
+        choices: Values of the menu; empty for free text.
+    """
 
     name: str
     label: str
@@ -73,6 +105,14 @@ class ParamSpec:
 
 @dataclass(frozen=True)
 class AttackSpec:
+    """Description of an attack in the page.
+
+    Attributes:
+        attack_id: Identifier of the attack (for example ``T1.4``).
+        label: Label shown in the page.
+        params: Parameters of the attack.
+        source: File of the benchmark it comes from, under ``src/bench/attacks/``.
+    """
     attack_id: str
     label: str
     params: tuple[ParamSpec, ...]
@@ -81,8 +121,18 @@ class AttackSpec:
 
 @dataclass(frozen=True)
 class AttackResult:
-    """Esito di un attacco (stati come ``AttackStatus`` del benchmark); con ``TOOL_ERROR`` e
-    ``NOT_APPLICABLE`` il codice è quello di partenza."""
+    """Result of an attack (statuses as ``AttackStatus`` of the benchmark).
+
+    With ``TOOL_ERROR`` and ``NOT_APPLICABLE`` the code is the starting one.
+
+    Attributes:
+        attack_id: Identifier of the attack.
+        params: Parameters used, defaults included.
+        seed: Seed of the attack.
+        status: Status of the attack.
+        code: The attacked code.
+        detail: Details of the attack (counts, tool and version, error).
+    """
 
     attack_id: str
     params: dict[str, Any]
@@ -93,10 +143,19 @@ class AttackResult:
 
     @property
     def parses(self) -> bool:
+        """Whether the attacked code is still valid Python."""
         return parses(self.code)
 
 
 def parses(code: str) -> bool:
+    """Checks whether a code is valid Python, ignoring warnings.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        ``True`` if ``ast.parse`` succeeds.
+    """
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -107,23 +166,54 @@ def parses(code: str) -> bool:
 
 
 def _outcome(original: str, new: str, detail: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
-    """``outcome`` di ``attacks/base.py``: ``APPLIED`` se il codice cambia, altrimenti
-    ``UNCHANGED``."""
+    """Returns the outcome of a change, as ``outcome`` of ``attacks/base.py``.
+
+    Args:
+        original: The starting code.
+        new: The new code.
+        detail: Details of the attack.
+
+    Returns:
+        ``APPLIED`` if the code changed, otherwise ``UNCHANGED``, with the new code and the
+        details.
+    """
     return (APPLIED if new != original else UNCHANGED), new, detail
 
 
 def _tool_error(
     original: str, error: str, detail: dict[str, Any]
 ) -> tuple[str, str, dict[str, Any]]:
+    """Returns the outcome of a failed attack: the original code and the error.
+
+    Args:
+        original: The starting code.
+        error: The error, cut to 2000 characters.
+        detail: Details of the attack.
+
+    Returns:
+        ``TOOL_ERROR``, the original code and the details with the error.
+    """
     return TOOL_ERROR, original, {**detail, "error": error[:2000]}
 
 
-# ============================================================================ strumenti comuni
 class _Source:
-    """Codice con la tabella degli inizi di riga: posizioni di ``ast`` (riga, colonna in byte
-    UTF-8) e di ``tokenize`` (riga, colonna in caratteri) → offset in caratteri."""
+    """Code with the table of the line starts, to turn positions into offsets.
+
+    Positions of ``ast`` (line, column in UTF-8 bytes) and of ``tokenize`` (line, column in
+    characters) become offsets in characters.
+
+    Attributes:
+        code: The code.
+        lines: Its lines.
+        starts: Offset of the start of each line, plus one past the end.
+    """
 
     def __init__(self, code: str) -> None:
+        """Builds the table of the line starts.
+
+        Args:
+            code: Python source code.
+        """
         self.code = code
         self.lines = code.split("\n")
         self.starts = [0]
@@ -131,65 +221,173 @@ class _Source:
             self.starts.append(self.starts[-1] + len(line) + 1)
 
     def at(self, lineno: int, col_bytes: int) -> int:
+        """Converts an ``ast`` position into an offset.
+
+        Args:
+            lineno: Line, from 1.
+            col_bytes: Column in UTF-8 bytes.
+
+        Returns:
+            The offset in characters.
+        """
         line = self.lines[lineno - 1]
         return self.starts[lineno - 1] + len(
             line.encode("utf-8")[:col_bytes].decode("utf-8", "replace")
         )
 
     def at_char(self, lineno: int, col: int) -> int:
+        """Converts a ``tokenize`` position into an offset.
+
+        Args:
+            lineno: Line, from 1.
+            col: Column in characters.
+
+        Returns:
+            The offset in characters.
+        """
         return self.starts[lineno - 1] + col
 
     def start(self, node: ast.AST) -> int:
+        """Returns the offset of the start of a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The offset.
+        """
         return self.at(node.lineno, node.col_offset)  # type: ignore[attr-defined]
 
     def end(self, node: ast.AST) -> int:
+        """Returns the offset of the end of a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The offset.
+        """
         return self.at(node.end_lineno, node.end_col_offset)  # type: ignore[attr-defined]
 
     def span(self, node: ast.AST) -> tuple[int, int]:
+        """Returns the offsets of the start and end of a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The two offsets.
+        """
         return self.start(node), self.end(node)
 
     def text(self, node: ast.AST) -> str:
+        """Returns the text of a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The text.
+        """
         s, e = self.span(node)
         return self.code[s:e]
 
     def row(self, offset: int) -> int:
+        """Returns the line of an offset.
+
+        Args:
+            offset: The offset.
+
+        Returns:
+            The line, from 0.
+        """
         return self.code.count("\n", 0, offset)
 
     def column(self, offset: int) -> int:
+        """Returns the column of an offset.
+
+        Args:
+            offset: The offset.
+
+        Returns:
+            The column, in characters.
+        """
         return offset - (self.code.rfind("\n", 0, offset) + 1)
 
     def indent(self, offset: int) -> str:
-        """Spazi iniziali della riga che contiene ``offset`` (``_indent`` di T2.1)."""
+        """Returns the leading spaces of the line that contains an offset.
+
+        Same as ``_indent`` of T2.1.
+
+        Args:
+            offset: The offset.
+
+        Returns:
+            The spaces and tabs.
+        """
         start = self.code.rfind("\n", 0, offset) + 1
         line = self.code[start:].split("\n", 1)[0]
         return line[: len(line) - len(line.lstrip(" \t"))]
 
 
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
-# ``keyword.softkwlist`` di Python 3.11 (l'ambiente del benchmark): in 3.9 è vuoto.
 _SOFT_KEYWORDS = ("_", "case", "match")
 RESERVED = frozenset(keyword.kwlist) | frozenset(_SOFT_KEYWORDS) | frozenset(dir(builtins))
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def identifiers_in(code: str) -> set[str]:
-    """``t1/common.py`` ``identifiers_in``: parole che potrebbero essere identificatori (anche in
-    stringhe e commenti)."""
+    """Collects the words that could be identifiers, also in strings and comments.
+
+    Copy of ``identifiers_in`` of ``t1/common.py``.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The words.
+    """
     return set(_IDENT.findall(code))
 
 
 class NameFactory:
-    """``t1/common.py`` ``NameFactory`` (solo nomi ``random``): lettera minuscola più 7 caratteri
-    alfanumerici minuscoli, senza collisioni con parole riservate e nomi del file."""
+    """Generator of new random names (``NameFactory`` of ``t1/common.py``).
+
+    Only ``random`` names: a lowercase letter followed by 7 lowercase alphanumeric characters,
+    never a reserved word nor a name of the file.
+
+    Attributes:
+        rng: Random generator.
+        blocked: Names that cannot be used; each new name is added.
+    """
 
     def __init__(self, rng: random.Random, taken: set[str]) -> None:
+        """Blocks the names of the file and the reserved words.
+
+        Args:
+            rng: Random generator.
+            taken: Names already in the file.
+        """
         self.rng = rng
         self.blocked = set(taken) | RESERVED
 
     def _free(self, name: str) -> bool:
+        """Checks whether a name can be used.
+
+        Args:
+            name: The name.
+
+        Returns:
+            ``True`` if it is not blocked and not a dunder.
+        """
         return name not in self.blocked and not (name.startswith("__") and name.endswith("__"))
 
     def random(self) -> str:
+        """Returns a new random name and blocks it.
+
+        Returns:
+            The name.
+        """
         alphabet = string.ascii_lowercase + string.digits
         while True:
             name = self.rng.choice(string.ascii_lowercase) + "".join(
@@ -201,6 +399,14 @@ class NameFactory:
 
 
 def _is_docstring(stmt: ast.stmt) -> bool:
+    """Checks whether a statement is a string expression (also an f-string).
+
+    Args:
+        stmt: The statement.
+
+    Returns:
+        ``True`` if so.
+    """
     return isinstance(stmt, ast.Expr) and (
         (isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str))
         or isinstance(stmt.value, ast.JoinedStr)
@@ -208,6 +414,14 @@ def _is_docstring(stmt: ast.stmt) -> bool:
 
 
 def _parents(tree: ast.AST) -> dict[int, ast.AST]:
+    """Maps every node to its parent.
+
+    Args:
+        tree: The tree.
+
+    Returns:
+        The parent by ``id`` of the child.
+    """
     out: dict[int, ast.AST] = {}
     for node in ast.walk(tree):
         for child in ast.iter_child_nodes(node):
@@ -216,7 +430,14 @@ def _parents(tree: ast.AST) -> dict[int, ast.AST]:
 
 
 def _preorder(node: ast.AST) -> list[ast.AST]:
-    """Visita in profondità in ordine di sorgente (come ``iter_nodes`` del benchmark)."""
+    """Lists the nodes depth-first in source order (as ``iter_nodes`` of the benchmark).
+
+    Args:
+        node: The root.
+
+    Returns:
+        The nodes.
+    """
     out: list[ast.AST] = []
     stack = [node]
     while stack:
@@ -226,13 +447,20 @@ def _preorder(node: ast.AST) -> list[ast.AST]:
     return out
 
 
-# ============================================================================ T1.3
 def remove_comments(code: str) -> tuple[str, int]:
-    """T1.3 ``mode=remove``: ``t1/comments.py`` ``remove_comments``.
+    """Removes the comments (T1.3 ``mode=remove``).
 
-    Una riga con solo il commento sparisce; un commento a fine riga si toglie con gli spazi che lo
-    precedono; le docstring restano. Differenza: i commenti si trovano con ``tokenize`` (token
-    ``COMMENT``) invece che con i nodi commento di tree-sitter."""
+    Copy of ``remove_comments`` of ``t1/comments.py``. A line with only the comment disappears; a
+    comment at the end of a line is removed with the spaces before it; docstrings stay.
+    Difference: the comments are found with ``tokenize`` (``COMMENT`` tokens) instead of the
+    comment nodes of tree-sitter.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The new code and the number of comments removed.
+    """
     src = _Source(code)
     spans = []
     for tok in tokenize.generate_tokens(io.StringIO(code).readline):
@@ -255,6 +483,19 @@ def remove_comments(code: str) -> tuple[str, int]:
 
 
 def _t1_3(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
+    """Applies T1.3, removal of the comments.
+
+    See ``remove_comments``; a code that parsed and no longer parses is a ``TOOL_ERROR``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     try:
         new, n = remove_comments(code)
     except (tokenize.TokenError, SyntaxError) as exc:
@@ -265,10 +506,15 @@ def _t1_3(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
     return _outcome(code, new, detail)
 
 
-# ============================================================================ T1.4 e T1.6
 @dataclass
 class Candidate:
-    """``t1/rename.py`` ``Candidate``: nome rinominabile e intervalli (in caratteri)."""
+    """Renamable name and its spans, in characters (``Candidate`` of ``t1/rename.py``).
+
+    Attributes:
+        name: The name.
+        function: Index of its function scope, from 1; 0 for the module.
+        spans: Spans of its occurrences.
+    """
 
     name: str
     function: int
@@ -276,6 +522,7 @@ class Candidate:
 
     @property
     def first(self) -> int:
+        """Offset of the first occurrence."""
         return min(s for s, _ in self.spans)
 
 
@@ -286,8 +533,18 @@ _PY_DYNAMIC_MODULE = re.compile(r"\b(?:globals|locals|vars|eval|exec)\s*\(")
 def _cst_spans(
     assignments: list[Any], span: Callable[[Any], tuple[int, int]]
 ) -> Optional[list[tuple[int, int]]]:
-    """``t1/rename.py`` ``_python_spans``: intervalli di un gruppo di assegnazioni e dei loro usi;
-    ``None`` se il gruppo contiene altro che nomi e parametri."""
+    """Collects the spans of a group of assignments and their uses.
+
+    Copy of ``_python_spans`` of ``t1/rename.py``.
+
+    Args:
+        assignments: Assignments of ``libcst`` with the same name.
+        span: Function that gives the span of a ``libcst`` node.
+
+    Returns:
+        The sorted spans; ``None`` if the group contains anything other than names and
+        parameters.
+    """
     import libcst as cst
 
     spans: list[tuple[int, int]] = []
@@ -307,6 +564,14 @@ def _cst_spans(
 
 
 def _cst_context(code: str) -> tuple[Any, Any, Callable[[Any], tuple[int, int]]]:
+    """Parses a code with ``libcst`` and resolves scopes and positions.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The metadata wrapper, the scopes, and a function that gives the span of a node.
+    """
     import libcst as cst
     from libcst.metadata import MetadataWrapper, PositionProvider, ScopeProvider
 
@@ -318,6 +583,14 @@ def _cst_context(code: str) -> tuple[Any, Any, Callable[[Any], tuple[int, int]]]
         line_starts.append(line_starts[-1] + len(line))
 
     def span(node: Any) -> tuple[int, int]:
+        """Returns the span of a ``libcst`` node, in characters.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The two offsets.
+        """
         rng = positions[node]
         return (
             line_starts[rng.start.line - 1] + rng.start.column,
@@ -328,6 +601,14 @@ def _cst_context(code: str) -> tuple[Any, Any, Callable[[Any], tuple[int, int]]]
 
 
 def _declared_outer(tree: ast.AST) -> set[str]:
+    """Collects the names declared ``global`` or ``nonlocal``.
+
+    Args:
+        tree: The tree.
+
+    Returns:
+        The names.
+    """
     out: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Global, ast.Nonlocal)):
@@ -336,11 +617,20 @@ def _declared_outer(tree: ast.AST) -> set[str]:
 
 
 def python_candidates(code: str, entry_point: Optional[str] = None) -> list[Candidate]:
-    """``t1/rename.py`` ``python_candidates``: gruppi rinominabili degli scope di funzione
-    (``libcst`` con ``ScopeProvider``). Esclusi ``self``, ``cls``, dunder, nomi in
-    ``global``/``nonlocal``, nomi usati come argomento con nome, funzioni con ``locals``,
-    ``vars``, ``eval``, ``exec``. Nessuna differenza (nel dimostratore ``entry_point`` è
-    ``None``: non c'è il problema)."""
+    """Collects the renamable groups of the function scopes.
+
+    Copy of ``python_candidates`` of ``t1/rename.py`` (``libcst`` with ``ScopeProvider``).
+    Excluded: ``self``, ``cls``, dunders, names in ``global``/``nonlocal``, names used as keyword
+    arguments, functions with ``locals``, ``vars``, ``eval``, ``exec``. No difference (in the
+    demonstrator ``entry_point`` is ``None``: the problem does not arise).
+
+    Args:
+        code: Python source code.
+        entry_point: Name never renamed, or ``None``.
+
+    Returns:
+        The candidates, by first occurrence and name.
+    """
     from libcst.metadata import FunctionScope
 
     tree = ast.parse(code)
@@ -376,7 +666,15 @@ def python_candidates(code: str, entry_point: Optional[str] = None) -> list[Cand
 
 
 def _rename_rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
-    """``t1/rename.py`` ``rewrite`` (dal fondo verso l'inizio)."""
+    """Applies the renamings from the end to the start (``rewrite`` of ``t1/rename.py``).
+
+    Args:
+        code: Python source code.
+        renames: Candidates with their new names.
+
+    Returns:
+        The new code.
+    """
     edits = [(s, e, new) for cand, new in renames for s, e in cand.spans]
     out = code
     for start, end, text in sorted(edits, reverse=True):
@@ -385,8 +683,20 @@ def _rename_rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
 
 
 def _t1_4(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T1.4 rinomina: ``t1/rename.py`` ``RenameAttack.apply`` (solo ``name_kind=random``, solo
-    Python): si rinominano ``max(1, round(ratio × candidati))`` candidati scelti con il seme."""
+    """Applies T1.4, renaming (``RenameAttack.apply`` of ``t1/rename.py``).
+
+    Only ``name_kind=random``, Python only: ``max(1, round(ratio × candidates))`` candidates
+    chosen with the seed are renamed.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     try:
         candidates = python_candidates(code)
     except SyntaxError as exc:
@@ -415,7 +725,17 @@ _ASCII_CORE = re.compile(r"[A-Za-z0-9_]+")
 
 
 def norm(name: str) -> str:
-    """``t1/snake_case.py`` ``norm`` (§3.6.2)."""
+    """Normalizes a name into snake_case segments (``norm`` of ``t1/snake_case.py``).
+
+    The normalization is that of §3.6.2 of ``PIPELINE_metodo.md`` (the specification of the
+    method).
+
+    Args:
+        name: The name.
+
+    Returns:
+        The lowercase segments joined with ``_``.
+    """
     out: list[str] = []
     for part in name.split("_"):
         out.extend(_SEGMENT.findall(part))
@@ -423,7 +743,16 @@ def norm(name: str) -> str:
 
 
 def snake_name(name: str) -> str:
-    """``t1/snake_case.py`` ``snake_name``: nucleo in ``snake_case``, ``_`` ai bordi conservati."""
+    """Writes the core of a name in snake_case, keeping the ``_`` at the edges.
+
+    Copy of ``snake_name`` of ``t1/snake_case.py``.
+
+    Args:
+        name: The name.
+
+    Returns:
+        The new name; the same name if its core is empty or not ASCII.
+    """
     match = _CORE.match(name)
     assert match is not None
     lead, core, trail = match.groups()
@@ -434,11 +763,27 @@ def snake_name(name: str) -> str:
 
 
 def is_all_caps(name: str) -> bool:
+    """Checks whether a name is in ``ALL_CAPS``.
+
+    Args:
+        name: The name.
+
+    Returns:
+        ``True`` if its core has letters and no lowercase letter.
+    """
     core = name.strip("_")
     return any(c.isalpha() for c in core) and not any(c.islower() for c in core)
 
 
 def _all_names(tree: ast.Module) -> set[str]:
+    """Collects the strings assigned to ``__all__``.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The exported names.
+    """
     out: set[str] = set()
     for node in ast.walk(tree):
         targets: list[ast.expr] = []
@@ -456,7 +801,16 @@ def _all_names(tree: ast.Module) -> set[str]:
 
 
 def module_candidates(code: str, entry_point: Optional[str] = None) -> list[Candidate]:
-    """``t1/snake_case.py`` ``module_candidates``: nomi di modulo rinominabili."""
+    """Collects the renamable module names (``module_candidates`` of ``t1/snake_case.py``).
+
+    Args:
+        code: Python source code.
+        entry_point: Name never renamed, or ``None``.
+
+    Returns:
+        The candidates; none if the module calls ``globals``, ``locals``, ``vars``, ``eval`` or
+        ``exec``.
+    """
     from libcst.metadata import GlobalScope
 
     if _PY_DYNAMIC_MODULE.search(code):
@@ -490,6 +844,18 @@ def module_candidates(code: str, entry_point: Optional[str] = None) -> list[Cand
 
 
 def _snake_rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
+    """Applies the renamings of T1.6.
+
+    Args:
+        code: Python source code.
+        renames: Candidates with their new names.
+
+    Returns:
+        The new code.
+
+    Raises:
+        ValueError: If a span gets two names or two spans overlap.
+    """
     edits: dict[tuple[int, int], str] = {}
     for cand, new in renames:
         for s in cand.spans:
@@ -506,9 +872,20 @@ def _snake_rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
 
 
 def _t1_6(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T1.6 ``snake_case``: ``t1/snake_case.py`` ``SnakeCaseAttack.apply``, senza differenze
-    (deterministico, senza modello linguistico). ``caps=keep`` lascia i nomi di modulo in
-    ``ALL_CAPS``."""
+    """Applies T1.6, names in snake_case (``SnakeCaseAttack.apply`` of ``t1/snake_case.py``).
+
+    No difference (deterministic, without a language model). ``caps=keep`` leaves the module
+    names in ``ALL_CAPS``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     try:
         local = python_candidates(code)
         module = module_candidates(code)
@@ -548,15 +925,23 @@ def _t1_6(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
     return _outcome(code, new_code, detail)
 
 
-# ============================================================================ T1.5
 @dataclass(frozen=True)
 class _Site:
-    """``t1/common.py`` ``Site``: punto prima di un'istruzione."""
+    """Point before a statement (``Site`` of ``t1/common.py``).
+
+    Attributes:
+        line_start: Offset of the start of the line.
+        indent: Indentation of the statement.
+        statement: The statement.
+        function: The function that contains the block.
+        function_body: Whether the block is the direct body of the function.
+        first: Whether the statement is the first of its block.
+    """
 
     line_start: int
     indent: str
     statement: ast.stmt
-    function: ast.AST  # funzione che contiene il blocco
+    function: ast.AST
     function_body: bool
     first: bool
 
@@ -565,24 +950,51 @@ _BLOCK_FIELDS = ("body", "orelse", "finalbody")
 
 
 def _blocks(node: ast.AST) -> list[list[ast.stmt]]:
+    """Lists the statement blocks of a node.
+
+    Bodies, ``else``, ``finally``, ``except`` handlers and the ``case`` blocks of ``match``
+    (Python 3.10 and later).
+
+    Args:
+        node: The node.
+
+    Returns:
+        The non-empty blocks.
+    """
     out = [getattr(node, f) for f in _BLOCK_FIELDS if isinstance(getattr(node, f, None), list)]
     out = [b for b in out if b and isinstance(b[0], ast.stmt)]
     if isinstance(node, ast.Try):
         out += [h.body for h in node.handlers]
-    match_cases = getattr(node, "cases", None)  # ast.Match (3.10+)
+    match_cases = getattr(node, "cases", None)
     if match_cases:
         out += [c.body for c in match_cases]
     return out
 
 
 def statement_sites(code: str, tree: ast.Module) -> list[_Site]:
-    """``t1/common.py`` ``statement_sites``: punti prima delle istruzioni dei blocchi dentro
-    funzioni, quando l'istruzione apre la sua riga. Differenza: i blocchi sono le liste di
-    istruzioni di ``ast`` (corpi, ``else``, ``finally``, ``except``, ``case``)."""
+    """Lists the points before the statements of the blocks inside functions.
+
+    Copy of ``statement_sites`` of ``t1/common.py``: only statements that open their line.
+    Difference: the blocks are the statement lists of ``ast`` (bodies, ``else``, ``finally``,
+    ``except``, ``case``).
+
+    Args:
+        code: Python source code.
+        tree: Its tree.
+
+    Returns:
+        The points, by position.
+    """
     src = _Source(code)
     sites: list[_Site] = []
 
     def visit(node: ast.AST, function: Optional[ast.AST]) -> None:
+        """Collects the points of a node and its descendants.
+
+        Args:
+            node: The node.
+            function: The innermost enclosing function, or ``None``.
+        """
         inner = node if isinstance(node, FUNCTIONS) else function
         if inner is not None:
             for block in _blocks(node):
@@ -602,6 +1014,16 @@ def statement_sites(code: str, tree: ast.Module) -> list[_Site]:
 
 
 def _insert_line(code: str, site: _Site, text: str) -> str:
+    """Inserts a line before the statement of a point.
+
+    Args:
+        code: Python source code.
+        site: The point.
+        text: The line, without indentation.
+
+    Returns:
+        The new code.
+    """
     return code[: site.line_start] + site.indent + text + "\n" + code[site.line_start :]
 
 
@@ -611,6 +1033,14 @@ _BINARY_T15 = (ast.BinOp, ast.Compare, ast.BoolOp)
 
 
 def _callee(node: ast.AST) -> Optional[str]:
+    """Returns the name of the called function or method.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The name; ``None`` if the node is not a call to a name or attribute.
+    """
     if not isinstance(node, ast.Call):
         return None
     f = node.func
@@ -622,24 +1052,50 @@ def _callee(node: ast.AST) -> Optional[str]:
 
 
 def _recursive(fn: ast.AST) -> bool:
+    """Checks whether a function calls itself by name.
+
+    Args:
+        fn: The function.
+
+    Returns:
+        ``True`` if so.
+    """
     name = getattr(fn, "name", None)
     return name is not None and any(_callee(n) == name for n in ast.walk(fn))
 
 
 def _statement_ok(stmt: ast.stmt) -> bool:
-    """``_statement_ok`` di T1.5 per Python: espressione, assegnazione (un solo bersaglio) o
-    ``return``, senza chiamate, lambda, comprehension, ``:=``, ``await``, ``yield``."""
+    """Checks whether a statement can host an extraction (``_statement_ok`` of T1.5).
+
+    Allowed, in Python: an expression, an assignment with one target (``x = y = ...`` is a nested
+    assignment) or a ``return``, without calls, lambdas, comprehensions, ``:=``, ``await``,
+    ``yield``.
+
+    Args:
+        stmt: The statement.
+
+    Returns:
+        ``True`` if allowed.
+    """
     if not isinstance(stmt, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign)):
         return False
     if isinstance(stmt, ast.Assign) and len(stmt.targets) != 1:
-        return False  # x = y = ...: assegnazione annidata
+        return False
     return not any(isinstance(n, _FORBIDDEN_T15) for n in ast.walk(stmt))
 
 
 def _excluded_expr(path: list[ast.AST]) -> bool:
-    """``_excluded_expr`` di T1.5: ``path`` va dall'istruzione all'espressione. Esclusi il lato
-    destro di ``and``/``or``, i rami di un'espressione condizionale e il lato sinistro di
-    un'assegnazione."""
+    """Checks whether an expression is excluded from extraction (``_excluded_expr`` of T1.5).
+
+    Excluded: the right side of ``and``/``or``, the branches of a conditional expression and the
+    left side of an assignment.
+
+    Args:
+        path: Nodes from the statement to the expression.
+
+    Returns:
+        ``True`` if excluded.
+    """
     for parent, child in zip(path, path[1:]):
         if isinstance(parent, ast.BoolOp) and child is not parent.values[0]:
             return True
@@ -653,12 +1109,26 @@ def _excluded_expr(path: list[ast.AST]) -> bool:
 
 
 def _extract_candidates(site: _Site) -> list[ast.AST]:
+    """Lists the binary expressions of a point that can be moved into a temporary.
+
+    Args:
+        site: The point.
+
+    Returns:
+        The expressions, with at least one name or attribute.
+    """
     stmt = site.statement
     if not _statement_ok(stmt):
         return []
     out: list[ast.AST] = []
 
     def visit(node: ast.AST, path: list[ast.AST]) -> None:
+        """Collects the candidates of a node and its descendants.
+
+        Args:
+            node: The node.
+            path: Nodes from the statement to the parent of ``node``.
+        """
         here = [*path, node]
         if (
             isinstance(node, _BINARY_T15)
@@ -674,13 +1144,23 @@ def _extract_candidates(site: _Site) -> list[ast.AST]:
 
 
 def _t1_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T1.5 modifiche localizzate: ``t1/local_edits.py`` ``LocalEditsAttack.apply`` (Python).
+    """Applies T1.5, localized edits (``LocalEditsAttack.apply`` of ``t1/local_edits.py``).
 
-    ``k`` modifiche, ognuna di un tipo scelto col seme fra ``unused_var`` (``x = 0``),
-    ``stderr_log`` (``print(..., file=__import__("sys").stderr)`` nel corpo diretto di una
-    funzione non ricorsiva) ed ``extract`` (un'espressione binaria senza effetti collaterali
-    spostata in una temporanea). Differenze: l'analisi è con ``ast``; una catena ``a and b and c``
-    è un solo nodo (in tree-sitter anche ``a and b`` è un candidato)."""
+    ``k`` edits, each of a kind chosen with the seed among ``unused_var`` (``x = 0``),
+    ``stderr_log`` (``print(..., file=__import__("sys").stderr)`` in the direct body of a
+    non-recursive function) and ``extract`` (a binary expression without side effects moved into a
+    temporary). Differences: the analysis uses ``ast``; a chain ``a and b and c`` is one node (in
+    tree-sitter ``a and b`` is a candidate too).
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     if not parses(code):
         return _tool_error(code, "the code does not parse", {})
     names = NameFactory(rng, identifiers_in(code))
@@ -716,6 +1196,16 @@ def _t1_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
 
 
 def _add_log(code: str, rng: random.Random, sites: list[_Site]) -> str:
+    """Inserts a print to stderr with a random message at a random point.
+
+    Args:
+        code: Python source code.
+        rng: Random generator.
+        sites: Points in the direct body of non-recursive functions.
+
+    Returns:
+        The new code.
+    """
     site = rng.choice(sites)
     message = f"trace {rng.randrange(16**6):06x}"
     return _insert_line(code, site, f'print("{message}", file=__import__("sys").stderr)')
@@ -724,6 +1214,17 @@ def _add_log(code: str, rng: random.Random, sites: list[_Site]) -> str:
 def _add_extract(
     code: str, rng: random.Random, candidates: list[tuple[_Site, ast.AST]], names: NameFactory
 ) -> str:
+    """Moves a random expression into a new temporary variable.
+
+    Args:
+        code: Python source code.
+        rng: Random generator.
+        candidates: Points with their expressions.
+        names: Generator of the name of the temporary.
+
+    Returns:
+        The new code.
+    """
     site, expr = rng.choice(candidates)
     start, end = _Source(code).span(expr)
     name = names.random()
@@ -731,17 +1232,34 @@ def _add_extract(
     return _insert_line(replaced, site, f"{name} = ({code[start:end]})")
 
 
-# ============================================================================ T2.1 (catalogo AST)
 _SKIP = (ast.expr_context, ast.boolop, ast.operator, ast.unaryop, ast.cmpop)
 
 
 def _positioned(node: ast.AST) -> bool:
+    """Checks whether a node has a position.
+
+    Args:
+        node: The node.
+
+    Returns:
+        ``True`` if it has a start and an end.
+    """
     return getattr(node, "end_lineno", None) is not None and hasattr(node, "col_offset")
 
 
 def _children(node: ast.AST, src: _Source) -> list[ast.AST]:
-    """Figli con posizione (quelli senza, come ``arguments``, si attraversano), in ordine di
-    sorgente; le f-string sono foglie (posizioni interne inaffidabili prima di Python 3.12)."""
+    """Lists the children with a position, in source order.
+
+    Children without a position, such as ``arguments``, are crossed; f-strings are leaves
+    (their inner positions are unreliable before Python 3.12).
+
+    Args:
+        node: The node.
+        src: The code.
+
+    Returns:
+        The children.
+    """
     if isinstance(node, ast.JoinedStr):
         return []
     out: list[ast.AST] = []
@@ -756,34 +1274,89 @@ def _children(node: ast.AST, src: _Source) -> list[ast.AST]:
 
 
 class _Rule:
-    """``t2/refactor.py`` ``Rule``: ``match`` sceglie i nodi, ``build`` il testo nuovo."""
+    """Rule of the AST catalog of T2.1 (``Rule`` of ``t2/refactor.py``).
+
+    ``match`` chooses the nodes, ``build`` writes the new text.
+
+    Attributes:
+        name: Name of the rule in the catalog.
+        src: The code.
+        tree: Its tree.
+        names: Generator of new names, or ``None``.
+        parents: Parent of each node, by ``id``.
+    """
 
     name = ""
 
     def __init__(self, src: _Source, tree: ast.Module, names: Optional[NameFactory]) -> None:
+        """Prepares the rule for a code.
+
+        Args:
+            src: The code.
+            tree: Its tree.
+            names: Generator of new names, or ``None``.
+        """
         self.src = src
         self.tree = tree
         self.names = names
         self.parents = _parents(tree)
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule applies to a node.
+
+        Args:
+            node: The node.
+
+        Raises:
+            NotImplementedError: Always; subclasses implement it.
+        """
         raise NotImplementedError
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node.
+
+        Args:
+            node: The node.
+            r: Renderer, used for the text of the children.
+
+        Raises:
+            NotImplementedError: Always; subclasses implement it.
+        """
         raise NotImplementedError
 
 
 class _Renderer:
-    """``t2/refactor.py`` ``rewrite``: testo di un nodo con la regola applicata in ogni nodo che la
-    soddisfa, anche annidato (il testo di un nodo trasformato usa quello già trasformato dei
-    figli)."""
+    """Text of a node with a rule applied to every node that satisfies it, also nested.
+
+    Copy of ``rewrite`` of ``t2/refactor.py``: the text of a transformed node uses the already
+    transformed text of its children.
+
+    Attributes:
+        src: The code.
+        rule: The rule.
+        count: Number of nodes transformed so far.
+    """
 
     def __init__(self, src: _Source, rule: _Rule) -> None:
+        """Prepares the rendering of a code with a rule.
+
+        Args:
+            src: The code.
+            rule: The rule.
+        """
         self.src = src
         self.rule = rule
         self.count = 0
 
     def node(self, node: ast.AST) -> str:
+        """Writes the text of a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The text, transformed where the rule applies.
+        """
         if self.rule.match(node):
             self.count += 1
             return self.rule.build(node, self)
@@ -791,16 +1364,37 @@ class _Renderer:
         return self.span(start, end, _children(node, self.src))
 
     def block(self, stmts: Sequence[ast.stmt]) -> str:
+        """Writes the text of a block of statements.
+
+        Args:
+            stmts: The statements.
+
+        Returns:
+            The text, from the start of the first to the end of the last.
+        """
         return self.span(self.src.start(stmts[0]), self.src.end(stmts[-1]), list(stmts))
 
     def span(self, start: int, end: int, children: Sequence[ast.AST]) -> str:
+        """Writes the text of a span, replacing the children with their rendered text.
+
+        Children outside the span are skipped (for example the decorators, which in ``ast``
+        come before the start of the node).
+
+        Args:
+            start: Start offset.
+            end: End offset.
+            children: Children inside the span, in source order.
+
+        Returns:
+            The text.
+        """
         code = self.src.code
         out: list[str] = []
         pos = start
         for child in children:
             cs, ce = self.src.span(child)
             if cs < pos or ce > end:
-                continue  # es. decoratori, prima dell'inizio del nodo in ast
+                continue
             out.append(code[pos:cs])
             out.append(self.node(child))
             pos = ce
@@ -809,7 +1403,14 @@ class _Renderer:
 
 
 def _numeric(node: Optional[ast.AST]) -> bool:
-    """``NUMBERS`` di tree-sitter: letterali interi e decimali (non i booleani)."""
+    """Checks whether a node is a numeric literal, not a boolean (``NUMBERS`` of tree-sitter).
+
+    Args:
+        node: The node, or ``None``.
+
+    Returns:
+        ``True`` if so.
+    """
     return (
         isinstance(node, ast.Constant)
         and isinstance(node.value, (int, float, complex))
@@ -818,17 +1419,42 @@ def _numeric(node: Optional[ast.AST]) -> bool:
 
 
 def _numeric_literal(node: Optional[ast.AST]) -> bool:
+    """Checks whether a node is a numeric literal, possibly negated.
+
+    Args:
+        node: The node, or ``None``.
+
+    Returns:
+        ``True`` if so.
+    """
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
         return _numeric_literal(node.operand)
     return _numeric(node)
 
 
 def _bound_names(stmts: Sequence[ast.stmt]) -> set[str]:
-    """``t2/refactor.py`` ``_bound_names``: identificatori nei bersagli di assegnazioni, ``for``,
-    comprehension, ``:=``, ``with ... as``, ``except ... as``, ``del``, ``global``,
-    ``nonlocal`` (tutti quelli del bersaglio, anche ``i`` in ``a[i] = ...``)."""
+    """Collects the identifiers bound in some statements.
+
+    Copy of ``_bound_names`` of ``t2/refactor.py``: targets of assignments, ``for``,
+    comprehensions, ``:=``, ``with ... as``, ``except ... as``, ``del``, ``global``, ``nonlocal``
+    (all the identifiers of the target, also ``i`` in ``a[i] = ...``).
+
+    Args:
+        stmts: The statements.
+
+    Returns:
+        The identifiers.
+    """
 
     def idents(node: Optional[ast.AST]) -> set[str]:
+        """Collects the names and attribute names under a node.
+
+        Args:
+            node: The node, or ``None``.
+
+        Returns:
+            The identifiers.
+        """
         out: set[str] = set()
         for n in ast.walk(node) if node is not None else []:
             if isinstance(n, ast.Name):
@@ -859,7 +1485,16 @@ def _bound_names(stmts: Sequence[ast.stmt]) -> set[str]:
 
 
 def _has_own_continue(stmts: Sequence[ast.stmt]) -> bool:
-    """Un ``continue`` che riguarda il ciclo (nessun ciclo, funzione o classe in mezzo)."""
+    """Checks whether a loop body has a ``continue`` that belongs to the loop.
+
+    No loop, function or class may lie in between.
+
+    Args:
+        stmts: Body of the loop.
+
+    Returns:
+        ``True`` if so.
+    """
     stack: list[ast.AST] = list(stmts)
     while stack:
         n = stack.pop()
@@ -872,8 +1507,18 @@ def _has_own_continue(stmts: Sequence[ast.stmt]) -> bool:
 
 
 def _identifier_positions(scope: ast.AST, src: _Source) -> list[tuple[str, int]]:
-    """Identificatori di uno scope con la loro posizione (gli ``identifier`` di tree-sitter: nomi,
-    attributi, parametri, argomenti con nome, nomi di ``def``/``class``, ``import``, ``global``)."""
+    """Lists the identifiers of a scope with their positions.
+
+    They are the ``identifier`` nodes of tree-sitter: names, attributes, parameters, keyword
+    arguments, names of ``def``/``class``, ``import``, ``global``.
+
+    Args:
+        scope: The scope.
+        src: The code.
+
+    Returns:
+        ``(identifier, offset)`` pairs.
+    """
     out: list[tuple[str, int]] = []
     for n in ast.walk(scope):
         pos = src.start(n) if _positioned(n) else None
@@ -899,15 +1544,26 @@ def _identifier_positions(scope: ast.AST, src: _Source) -> list[tuple[str, int]]
 
 
 class _ForToWhile(_Rule):
-    """``t2/refactor.py`` ``ForToWhilePython``: ``for v in range(...)`` con passo letterale non
-    nullo → ``v = start`` / ``while v < stop:`` / ``v += step``. Esclusi ``else`` del ciclo,
-    ``continue`` che lo riguarda, ``v`` riassegnata nel corpo o nominata altrove nella funzione,
-    corpo sulla riga del ``for``; ``stop`` in una temporanea se non è un letterale o un nome mai
-    riassegnato nel corpo."""
+    """Rule ``for_to_while`` (``ForToWhilePython`` of ``t2/refactor.py``).
+
+    ``for v in range(...)`` with a non-zero literal step becomes ``v = start`` /
+    ``while v < stop:`` / ``v += step``. Excluded: an ``else`` of the loop, a ``continue`` that
+    belongs to it, ``v`` reassigned in the body or named elsewhere in the function, a body on the
+    line of the ``for``. ``stop`` goes into a temporary unless it is a literal or a name never
+    reassigned in the body.
+    """
 
     name = "for_to_while"
 
     def _range_args(self, node: ast.For) -> Optional[list[ast.expr]]:
+        """Returns the arguments of ``range`` of a loop.
+
+        Args:
+            node: The loop.
+
+        Returns:
+            The 1 to 3 positional arguments; ``None`` if the loop is not over a plain ``range``.
+        """
         call = node.iter
         if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
             return None
@@ -918,6 +1574,14 @@ class _ForToWhile(_Rule):
         return list(call.args)
 
     def _step(self, values: list[ast.expr]) -> Optional[int]:
+        """Returns the step of the ``range``.
+
+        Args:
+            values: Arguments of ``range``.
+
+        Returns:
+            The step (1 by default); ``None`` if it is not a non-zero integer literal.
+        """
         if len(values) < 3:
             return 1
         text = self.src.text(values[2]).replace(" ", "")
@@ -926,6 +1590,14 @@ class _ForToWhile(_Rule):
         return int(text) or None
 
     def _scope(self, node: ast.AST) -> ast.AST:
+        """Returns the innermost function or lambda that contains a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The scope; the module if there is none.
+        """
         cur = self.parents.get(id(node))
         while cur is not None:
             if isinstance(cur, (*FUNCTIONS, ast.Lambda)):
@@ -934,6 +1606,14 @@ class _ForToWhile(_Rule):
         return self.tree
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule ``for_to_while`` applies to a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            ``True`` if it applies.
+        """
         if type(node) is not ast.For or node.orelse or not isinstance(node.target, ast.Name):
             return False
         values = self._range_args(node)
@@ -954,6 +1634,15 @@ class _ForToWhile(_Rule):
         )
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node: the ``while`` loop.
+
+        Args:
+            node: A node accepted by ``match``.
+            r: Renderer, used for the text of the children.
+
+        Returns:
+            The new text.
+        """
         assert isinstance(node, ast.For) and isinstance(node.target, ast.Name)
         values = self._range_args(node)
         assert values is not None
@@ -983,15 +1672,25 @@ class _ForToWhile(_Rule):
 
 
 class _IfElseInversion(_Rule):
-    """``t2/refactor.py`` ``IfElseInversion`` (Python): ``if c: A else: B`` →
-    ``if not (c): B else: A``. Escluse le catene ``elif``, i rami sulla riga di ``if``/``else`` e i
-    due blocchi con indentazione diversa."""
+    """Rule ``if_else_inversion`` (``IfElseInversion`` of ``t2/refactor.py``, Python).
+
+    ``if c: A else: B`` becomes ``if not (c): B else: A``. Excluded: ``elif`` chains, branches on
+    the line of ``if``/``else`` and two blocks with different indentation.
+    """
 
     name = "if_else_inversion"
     _ELSE = re.compile(r"\belse\s*:")
 
     def _parts(self, node: ast.AST) -> Optional[tuple[int, int]]:
-        """(inizio della parola ``else``, ``None`` se non applicabile)."""
+        """Finds the ``else`` of an ``if``.
+
+        Args:
+            node: The node.
+
+        Returns:
+            The offset of the word ``else`` and the start of the alternative block; ``None`` if the
+            rule does not apply.
+        """
         if not isinstance(node, ast.If) or not node.orelse:
             return None
         first_alt = node.orelse[0]
@@ -1014,9 +1713,26 @@ class _IfElseInversion(_Rule):
         return else_at, body
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule ``if_else_inversion`` applies to a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            ``True`` if it applies.
+        """
         return self._parts(node) is not None
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node: the inverted ``if``.
+
+        Args:
+            node: A node accepted by ``match``.
+            r: Renderer, used for the text of the children.
+
+        Returns:
+            The new text.
+        """
         assert isinstance(node, ast.If)
         code = self.src.code
         start = self.src.start(node)
@@ -1034,28 +1750,67 @@ _PY_LITERAL_ONLY = frozenset({"+=", "-="})
 
 
 class _CompoundAssignment(_Rule):
-    """``t2/refactor.py`` ``CompoundAssignment`` (Python): ``x op= e`` → ``x = x op (e)`` con
-    ``x`` nome semplice; ``/=``, ``//=``, ``%=``, ``**=``, ``<<=``, ``>>=`` sempre, ``+=`` e ``-=``
-    solo con ``e`` letterale numerico."""
+    """Rule ``compound_assignment`` (``CompoundAssignment`` of ``t2/refactor.py``).
+
+    In Python, ``x op= e`` becomes ``x = x op (e)`` with ``x`` a plain name: ``/=``, ``//=``,
+    ``%=``, ``**=``, ``<<=``, ``>>=`` always, ``+=`` and ``-=`` only with ``e`` a numeric literal.
+    """
 
     name = "compound_assignment"
 
     def _op(self, node: ast.AugAssign) -> str:
+        """Returns the operator of an augmented assignment, as written.
+
+        Args:
+            node: The assignment.
+
+        Returns:
+            The operator, for example ``+=``.
+        """
         return self.src.code[self.src.end(node.target) : self.src.start(node.value)].strip()
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule ``compound_assignment`` applies to a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            ``True`` if it applies.
+        """
         if not isinstance(node, ast.AugAssign) or not isinstance(node.target, ast.Name):
             return False
         op = self._op(node)
         return op in _PY_ALWAYS or (op in _PY_LITERAL_ONLY and _numeric_literal(node.value))
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node: the plain assignment.
+
+        Args:
+            node: A node accepted by ``match``.
+            r: Renderer, used for the text of the children.
+
+        Returns:
+            The new text.
+        """
         assert isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name)
         name = node.target.id
         return f"{name} = {name} {self._op(node)[:-1]} ({r.node(node.value)})"
 
 
 def _binary_parts(node: ast.AST, src: _Source) -> Optional[tuple[ast.expr, ast.AST, ast.expr]]:
+    """Splits a binary operation or a single comparison into its parts.
+
+    Operands in parentheses are refused: in tree-sitter they are ``parenthesized_expression``,
+    not atoms.
+
+    Args:
+        node: The node.
+        src: The code.
+
+    Returns:
+        The left operand, the operator and the right operand; ``None`` otherwise.
+    """
     op: ast.AST
     if isinstance(node, ast.BinOp):
         left, op, right = node.left, node.op, node.right
@@ -1063,14 +1818,31 @@ def _binary_parts(node: ast.AST, src: _Source) -> Optional[tuple[ast.expr, ast.A
         left, op, right = node.left, node.ops[0], node.comparators[0]
     else:
         return None
-    # operandi fra parentesi: in tree-sitter sono ``parenthesized_expression``, non atomi
     if src.start(left) != src.start(node) or src.end(right) != src.end(node):
         return None
     return left, op, right
 
 
 def _atoms_ok(left: ast.expr, right: ast.expr, src: _Source) -> bool:
+    """Checks the operands of a swap: names or numbers, at least one name, different texts.
+
+    Args:
+        left: Left operand.
+        right: Right operand.
+        src: The code.
+
+    Returns:
+        ``True`` if they can be swapped.
+    """
     def atom(n: ast.expr) -> bool:
+        """Checks whether an operand is a name or a numeric literal.
+
+        Args:
+            n: The operand.
+
+        Returns:
+            ``True`` if so.
+        """
         return isinstance(n, ast.Name) or _numeric(n)
 
     if not (atom(left) and atom(right)):
@@ -1081,12 +1853,23 @@ def _atoms_ok(left: ast.expr, right: ast.expr, src: _Source) -> bool:
 
 
 class _CommutativeSwap(_Rule):
-    """``t2/refactor.py`` ``CommutativeSwap``: ``a * b``, ``a == b``, ``a != b`` con operandi
-    nomi o numeri (almeno un nome) → operandi scambiati."""
+    """Rule ``commutative_swap`` (``CommutativeSwap`` of ``t2/refactor.py``).
+
+    ``a * b``, ``a == b``, ``a != b`` with names or numbers as operands (at least one name):
+    the operands are swapped.
+    """
 
     name = "commutative_swap"
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule ``commutative_swap`` applies to a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            ``True`` if it applies.
+        """
         parts = _binary_parts(node, self.src)
         return (
             parts is not None
@@ -1095,6 +1878,15 @@ class _CommutativeSwap(_Rule):
         )
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node: the swapped operands.
+
+        Args:
+            node: A node accepted by ``match``.
+            r: Renderer, used for the text of the children.
+
+        Returns:
+            The new text.
+        """
         parts = _binary_parts(node, self.src)
         assert parts is not None
         left, _op, right = parts
@@ -1107,12 +1899,22 @@ _FLIP_OPS = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">="}
 
 
 class _ComparisonFlip(_Rule):
-    """``t2/refactor.py`` ``ComparisonFlip``: ``a < b`` → ``b > a`` (e ``<=``/``>=``), stesse
-    condizioni sugli operandi."""
+    """Rule ``comparison_flip`` (``ComparisonFlip`` of ``t2/refactor.py``).
+
+    ``a < b`` becomes ``b > a`` (and ``<=``/``>=``), with the same conditions on the operands.
+    """
 
     name = "comparison_flip"
 
     def match(self, node: ast.AST) -> bool:
+        """Checks whether the rule ``comparison_flip`` applies to a node.
+
+        Args:
+            node: The node.
+
+        Returns:
+            ``True`` if it applies.
+        """
         parts = _binary_parts(node, self.src)
         return (
             parts is not None
@@ -1122,6 +1924,15 @@ class _ComparisonFlip(_Rule):
         )
 
     def build(self, node: ast.AST, r: _Renderer) -> str:
+        """Writes the new text of a node: the flipped comparison.
+
+        Args:
+            node: A node accepted by ``match``.
+            r: Renderer, used for the text of the children.
+
+        Returns:
+            The new text.
+        """
         parts = _binary_parts(node, self.src)
         assert parts is not None
         left, op, right = parts
@@ -1132,7 +1943,6 @@ class _ComparisonFlip(_Rule):
         return r.node(right) + middle + r.node(left)
 
 
-# Ordine fisso di applicazione (``CATALOG`` di ``t2/refactor.py``, voci Python).
 CATALOG: dict[str, type[_Rule]] = {
     "for_to_while": _ForToWhile,
     "if_else_inversion": _IfElseInversion,
@@ -1143,13 +1953,30 @@ CATALOG: dict[str, type[_Rule]] = {
 
 
 def _rule_for(code: str, type_name: str, names: Optional[NameFactory]) -> tuple[_Source, _Rule]:
+    """Builds a rule of the catalog for a code.
+
+    Args:
+        code: Python source code.
+        type_name: Name of the rule.
+        names: Generator of new names, or ``None``.
+
+    Returns:
+        The code with its line table, and the rule.
+    """
     src = _Source(code)
     tree = ast.parse(code)
     return src, CATALOG[type_name](src, tree, names)
 
 
 def ast_applicable(code: str) -> dict[str, int]:
-    """``ast_applicable``: punti di ogni tipo del catalogo (solo i tipi con almeno un punto)."""
+    """Counts the points of each type of the catalog (``ast_applicable`` of the benchmark).
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The number of points by type, only the types with at least one point.
+    """
     out = {}
     for type_name in CATALOG:
         _src, rule = _rule_for(code, type_name, None)
@@ -1162,8 +1989,18 @@ def ast_applicable(code: str) -> dict[str, int]:
 def apply_ast_type(
     code: str, type_name: str, names: Optional[NameFactory]
 ) -> Optional[tuple[str, int]]:
-    """``apply_ast_type``: un tipo in tutti i suoi punti; ``None`` se il risultato non si analizza
-    più."""
+    """Applies one type of the catalog at all its points (``apply_ast_type``).
+
+    Copy of ``apply_ast_type`` of the benchmark.
+
+    Args:
+        code: Python source code.
+        type_name: Name of the rule.
+        names: Generator of new names, or ``None``.
+
+    Returns:
+        The new code and the number of points; ``None`` if the result no longer parses.
+    """
     src, rule = _rule_for(code, type_name, names)
     renderer = _Renderer(src, rule)
     new = renderer.span(0, len(code), _children(rule.tree, src))
@@ -1175,11 +2012,23 @@ def apply_ast_type(
 
 
 def _t2_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T2.1 refactoring a regole: ``t2/refactor.py`` ``RefactorAttack.apply_types`` e
-    ``_finish``, **solo il catalogo AST** per Python (``for_to_while``, ``if_else_inversion``,
-    ``compound_assignment``, ``commutative_swap``, ``comparison_flip``). Differenza: le regole
-    Ruff del benchmark (``ruff check --fix`` con 15 tipi di regola equivalenti ad ACW) mancano,
-    quindi i ``b`` tipi si estraggono fra i soli tipi AST applicabili."""
+    """Applies T2.1, rule-based refactoring, with the AST catalog only.
+
+    Copy of ``RefactorAttack.apply_types`` and ``_finish`` of ``t2/refactor.py``, **only the AST
+    catalog** for Python (``for_to_while``, ``if_else_inversion``, ``compound_assignment``,
+    ``commutative_swap``, ``comparison_flip``). Difference: the Ruff rules of the benchmark
+    (``ruff check --fix`` with 15 rule types equivalent to ACW) are missing, so the ``b`` types
+    are drawn among the applicable AST types only.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     if not code.strip():
         return UNCHANGED, code, {"empty": True}
     if not parses(code):
@@ -1207,12 +2056,27 @@ def _t2_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
     return _outcome(code, current, detail)
 
 
-# ============================================================================ T2.4 e T2.4k
 def _all_functions(tree: ast.AST) -> list[ast.AST]:
+    """Lists all the functions, in source order.
+
+    Args:
+        tree: The tree.
+
+    Returns:
+        The function nodes.
+    """
     return [n for n in _preorder(tree) if isinstance(n, FUNCTIONS)]
 
 
 def _outermost_functions(tree: ast.AST) -> list[ast.AST]:
+    """Lists the functions not nested in other functions.
+
+    Args:
+        tree: The tree.
+
+    Returns:
+        The function nodes.
+    """
     found: list[ast.AST] = []
     stack: list[ast.AST] = [tree]
     while stack:
@@ -1225,23 +2089,52 @@ def _outermost_functions(tree: ast.AST) -> list[ast.AST]:
 
 
 def _line_start(code: str, offset: int) -> int:
+    """Moves an offset to the start of its line if only spaces precede it.
+
+    Args:
+        code: Python source code.
+        offset: The offset.
+
+    Returns:
+        The new offset.
+    """
     start = code.rfind("\n", 0, offset) + 1
     return start if not code[start:offset].strip() else offset
 
 
 def _line_end(code: str, offset: int) -> int:
+    """Moves an offset past the end of its line if only spaces follow it.
+
+    Args:
+        code: Python source code.
+        offset: The offset.
+
+    Returns:
+        The new offset.
+    """
     end = code.find("\n", offset)
     end = len(code) if end < 0 else end
     return end + 1 if not code[offset:end].strip() and end < len(code) else offset
 
 
 def _top_level(tree: ast.Module) -> list[ast.stmt]:
+    """Lists the top-level statements that a truncation can remove.
+
+    Imports, functions, decorated classes (``decorated_definition`` of tree-sitter) and the
+    module docstring are left out.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The statements.
+    """
     out = []
     for i, node in enumerate(tree.body):
         if isinstance(node, (ast.Import, ast.ImportFrom, *FUNCTIONS)):
             continue
         if isinstance(node, ast.ClassDef) and node.decorator_list:
-            continue  # ``decorated_definition`` di tree-sitter
+            continue
         if i == 0 and _is_docstring(node):
             continue
         out.append(node)
@@ -1249,11 +2142,22 @@ def _top_level(tree: ast.Module) -> list[ast.stmt]:
 
 
 def _t2_4(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T2.4 troncamento: ``t2/truncate.py`` ``TruncateAttack.apply``: si tengono le prime
-    ``max(1, ⌊p·n⌋)`` istruzioni del corpo bersaglio (docstring esclusa). Differenza: il
-    bersaglio è la funzione ``target`` (vuoto = la prima funzione del file) invece della funzione
-    d'ingresso del problema; con ``target`` = ``-`` vale la regola senza funzione d'ingresso
-    (``main`` se c'è, altrimenti le istruzioni di primo livello)."""
+    """Applies T2.4, truncation (``TruncateAttack.apply`` of ``t2/truncate.py``).
+
+    The first ``max(1, ⌊p·n⌋)`` statements of the target body are kept (docstring excluded).
+    Difference: the target is the function ``target`` (empty = the first function of the file)
+    instead of the entry function of the problem; with ``target`` = ``-`` the rule without an entry
+    function applies (``main`` if present, otherwise the top-level statements).
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     if not code.strip():
         return NOT_APPLICABLE, code, {"reason": "extraction_failed"}
     try:
@@ -1300,9 +2204,21 @@ def _t2_4(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
 def _t2_4k(
     code: str, params: dict[str, Any], rng: random.Random
 ) -> tuple[str, str, dict[str, Any]]:
-    """T2.4 in k funzioni: ``t2/truncate_k.py`` ``TruncateKAttack.apply``: si tengono ``k``
-    funzioni più esterne scelte col seme (con i loro decoratori) e si tolgono le altre; con meno
-    di 2 funzioni l'attacco non si applica. Nessuna differenza oltre all'analisi con ``ast``."""
+    """Applies T2.4k, truncation to k functions.
+
+    Copy of ``TruncateKAttack.apply`` of ``t2/truncate_k.py``: ``k`` outermost functions chosen
+    with the seed are kept (with their decorators) and the others are removed; with fewer than 2
+    functions the attack does not apply. No difference besides the analysis with ``ast``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     if not code.strip():
         return NOT_APPLICABLE, code, {"reason": "extraction_failed"}
     try:
@@ -1340,10 +2256,6 @@ def _t2_4k(
     return _outcome(code, new, detail)
 
 
-# ============================================================================ T2.5
-# Funzioni umane per la diluizione: MBPP ``task_id`` 2, 5, 8, 9 (campo ``code``), dalla fixture
-# ``tests/fixtures/tiny_functions.jsonl`` (PROVENANCE.md; licenza CC BY 4.0). Il benchmark usa la
-# raccolta della fase ``function_pools``.
 FUNCTION_POOL: tuple[str, ...] = (
     "def similar_elements(test_tup1, test_tup2):\n  res = tuple(set(test_tup1) & set(test_tup2))\n"
     "  return (res) ",
@@ -1360,6 +2272,14 @@ _DEF_NAME = re.compile(r"^(\s*(?:async\s+)?def\s+)([A-Za-z_][A-Za-z0-9_]*)", re.
 
 
 def _insertion_line(tree: ast.Module) -> int:
+    """Returns the line after the module docstring and the leading imports.
+
+    Args:
+        tree: The module.
+
+    Returns:
+        The number of lines before the insertion point.
+    """
     end = 0
     for i, stmt in enumerate(tree.body):
         docstring = i == 0 and _is_docstring(stmt)
@@ -1370,7 +2290,17 @@ def _insertion_line(tree: ast.Module) -> int:
 
 
 def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> str:
-    """``t2/dilution.py`` ``dilute``."""
+    """Adds functions to a module (``dilute`` of ``t2/dilution.py``).
+
+    Args:
+        code: Python source code.
+        functions: Source of the functions to add.
+        position: ``before``, ``after`` or ``around`` the code.
+        tree: Tree of ``code``.
+
+    Returns:
+        The new code.
+    """
     n_before = {"before": len(functions), "after": 0}.get(position, math.ceil(len(functions) / 2))
     head, tail = functions[:n_before], functions[n_before:]
     lines = code.splitlines(keepends=True)
@@ -1380,6 +2310,14 @@ def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> 
     top, rest = "".join(lines[:cut]), "".join(lines[cut:])
 
     def block(fs: list[str]) -> str:
+        """Joins functions with blank lines.
+
+        Args:
+            fs: Source of the functions.
+
+        Returns:
+            The block.
+        """
         return "\n\n".join(f.rstrip("\n") + "\n" for f in fs)
 
     out = top
@@ -1396,10 +2334,22 @@ def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> 
 
 
 def _t2_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T2.5 diluizione: ``t2/dilution.py`` ``DilutionAttack.apply``: ``n`` funzioni umane
-    scelte col seme, aggiunte a livello di modulo (``before``, ``after``, ``around``) e mai
-    chiamate; una ``def`` che collide con un nome del file diventa ``<nome>_ext<k>``. Differenza:
-    la raccolta è ``FUNCTION_POOL`` (4 funzioni di MBPP) invece della fase ``function_pools``."""
+    """Applies T2.5, dilution (``DilutionAttack.apply`` of ``t2/dilution.py``).
+
+    ``n`` human-written functions chosen with the seed, added at module level (``before``,
+    ``after``, ``around``) and never called; a ``def`` that collides with a name of the file becomes
+    ``<name>_ext<k>``. Difference: the pool is ``FUNCTION_POOL`` (4 functions of MBPP) instead of
+    the phase ``function_pools``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     n, position = int(params["n"]), str(params["position"])
     if not code.strip():
         return NOT_APPLICABLE, code, {"reason": "empty_code"}
@@ -1431,9 +2381,6 @@ def _t2_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
     return APPLIED, new_code, detail
 
 
-# ============================================================================ T1.1, T1.2, T4.1
-# Strumenti esterni dell'extra ``demo``, con le versioni fissate nel benchmark
-# (``requirements-bench-core.lock`` di wm-bench@8f5588a). Si importano o si lanciano solo qui.
 DEMO_EXTRA_HINT = "requires pip install multimark[demo]"
 TOOL_PINS = {"black": "24.10.0", "ruff": "0.7.4", "python-minifier": "2.11.3"}
 _TOOL_MODULE = {"black": "black", "ruff": "ruff", "python-minifier": "python_minifier"}
@@ -1442,11 +2389,26 @@ RUFF_TIMEOUT_S = 60
 
 
 def _have_module(module: str) -> bool:
+    """Checks whether a module can be imported.
+
+    Args:
+        module: Name of the module.
+
+    Returns:
+        ``True`` if it is installed.
+    """
     return importlib.util.find_spec(module) is not None
 
 
 def tool_version(tool: str) -> Optional[str]:
-    """Versione installata del pacchetto ``tool`` (``None`` se manca)."""
+    """Returns the installed version of a package.
+
+    Args:
+        tool: Name of the package.
+
+    Returns:
+        The version, or ``None`` if the package is missing.
+    """
     try:
         return importlib.metadata.version(tool)
     except importlib.metadata.PackageNotFoundError:
@@ -1454,8 +2416,16 @@ def tool_version(tool: str) -> Optional[str]:
 
 
 def unavailable(attack_id: str) -> Optional[str]:
-    """``None`` se l'attacco si può applicare, altrimenti la scritta per la pagina
-    (``DEMO_EXTRA_HINT``): solo T1.1, T1.2 e T4.1 dipendono da pacchetti dell'extra ``demo``."""
+    """Checks whether an attack can be applied.
+
+    Only T1.1, T1.2 and T4.1 depend on packages of the extra ``demo``.
+
+    Args:
+        attack_id: Identifier of the attack.
+
+    Returns:
+        ``None`` if it can be applied, otherwise the text for the page (``DEMO_EXTRA_HINT``).
+    """
     tool = _ATTACK_TOOL.get(attack_id)
     if tool is None or _have_module(_TOOL_MODULE[tool]):
         return None
@@ -1463,15 +2433,35 @@ def unavailable(attack_id: str) -> Optional[str]:
 
 
 def _tool_detail(tool: str) -> dict[str, Any]:
+    """Returns the details of a tool: name, installed version and pinned version.
+
+    Args:
+        tool: Name of the tool.
+
+    Returns:
+        The details.
+    """
     return {"tool": tool, "version": tool_version(tool), "pinned": TOOL_PINS[tool]}
 
 
 def _with_tool(
     attack_id: str, code: str, run: Callable[[], str]
 ) -> tuple[str, str, dict[str, Any]]:
-    """``ToolAttack.apply_many`` e ``ToolAttack._python`` di ``t1/tooling.py``: codice vuoto
-    ``UNCHANGED``, eccezione del tool ``TOOL_ERROR`` con il codice originale, altrimenti
-    ``outcome``. In più: se il pacchetto manca, ``NOT_APPLICABLE`` con ``DEMO_EXTRA_HINT``."""
+    """Runs an attack based on an external tool.
+
+    Copy of ``ToolAttack.apply_many`` and ``ToolAttack._python`` of ``t1/tooling.py``: an empty
+    code is ``UNCHANGED``, an exception of the tool is ``TOOL_ERROR`` with the original code (the
+    tools raise different errors for invalid code), otherwise ``outcome``. In addition: if the
+    package is missing, ``NOT_APPLICABLE`` with ``DEMO_EXTRA_HINT``.
+
+    Args:
+        attack_id: Identifier of the attack.
+        code: Python source code.
+        run: Function that runs the tool and returns the new code.
+
+    Returns:
+        The status, the code and the details.
+    """
     tool = _ATTACK_TOOL[attack_id]
     hint = unavailable(attack_id)
     if hint is not None:
@@ -1481,17 +2471,33 @@ def _with_tool(
         return UNCHANGED, code, {**detail, "empty": True}
     try:
         new = run()
-    except Exception as exc:  # i tool sollevano errori diversi per codice non valido
+    except Exception as exc:
         return _tool_error(code, f"{type(exc).__name__}: {exc}", detail)
     return _outcome(code, new, detail)
 
 
 def _t1_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T1.1 formattazione: ``t1/tooling.py`` ``FormatAttack.apply_python`` (Python in processo):
-    ``black.format_str(code, mode=black.Mode())``. Differenze: nessuna, con black 24.10.0
-    dell'extra ``demo``."""
+    """Applies T1.1, formatting (``FormatAttack.apply_python`` of ``t1/tooling.py``).
+
+    Python in process: ``black.format_str(code, mode=black.Mode())``. Differences: none, with
+    black 24.10.0 of the extra ``demo``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
 
     def run() -> str:
+        """Formats the code with black.
+
+        Returns:
+            The formatted code.
+        """
         import black
 
         return str(black.format_str(code, mode=black.Mode()))
@@ -1500,12 +2506,25 @@ def _t1_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
 
 
 def _ruff_fix(code: str) -> str:
-    """``attacks/tools.py`` ``ToolRunner._ruff`` e ``_run_chunk`` su un solo file: ``ruff check
-    --fix --isolated --no-cache --quiet`` (regole di default) con l'interprete corrente; codici
-    di uscita 0 e 1 accettati (1 = restano violazioni non correggibili)."""
+    """Runs ``ruff check --fix`` on one file.
+
+    Copy of ``ToolRunner._ruff`` and ``_run_chunk`` of ``attacks/tools.py`` on a single file:
+    ``ruff check --fix --isolated --no-cache --quiet`` (default rules) with the current
+    interpreter; exit codes 0 and 1 are accepted (1 = violations that cannot be fixed remain). The
+    file is written as bytes, like ``write_text(newline="")``: line endings are unchanged.
+
+    Args:
+        code: Python source code.
+
+    Returns:
+        The fixed code.
+
+    Raises:
+        RuntimeError: If ruff exits with another code.
+    """
     with tempfile.TemporaryDirectory(prefix="ruff_") as tmp:
         path = Path(tmp) / "f00000.py"
-        path.write_bytes(code.encode("utf-8"))  # come write_text(newline=""): a capo invariati
+        path.write_bytes(code.encode("utf-8"))
         proc = subprocess.run(
             [sys.executable, "-m", "ruff", "check", "--fix", "--isolated", "--no-cache",
              "--quiet", path.name],
@@ -1517,22 +2536,49 @@ def _ruff_fix(code: str) -> str:
 
 
 def _t1_2(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T1.2 lint con correzione automatica: ``t1/tooling.py`` ``LintAttack`` (Python: tool
-    ``ruff``) e ``attacks/tools.py`` ``ToolRunner._ruff``. Differenze: un file alla volta invece
-    dei lotti del benchmark, nessun ambiente dei tool separato (``ruff`` 0.7.4 dell'extra
-    ``demo``, lanciato con l'interprete corrente). Come nel benchmark, un file con errori di
-    sintassi resta com'è (``UNCHANGED``)."""
+    """Applies T1.2, lint with automatic fixes (``LintAttack`` of ``t1/tooling.py``).
+
+    With ruff as tool, through ``ToolRunner._ruff`` of ``attacks/tools.py``. Differences: one
+    file at a time instead of the batches of the benchmark, no separate environment for the tools
+    (ruff 0.7.4 of the extra ``demo``, run with the current interpreter). As in the benchmark, a
+    file with syntax errors stays as it is (``UNCHANGED``).
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     return _with_tool("T1.2", code, lambda: _ruff_fix(code))
 
 
 def _t4_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, str, dict[str, Any]]:
-    """T4.1 minificazione: ``t4/minify.py`` ``MinifyAttack.apply_python``:
-    ``python_minifier.minify(code, rename_locals=rename, rename_globals=False)`` con le altre
-    trasformazioni di default. Differenze: nessuna, con python-minifier 2.11.3 dell'extra
-    ``demo``."""
+    """Applies T4.1, minification (``MinifyAttack.apply_python`` of ``t4/minify.py``).
+
+    ``python_minifier.minify(code, rename_locals=rename, rename_globals=False)`` with the other
+    transformations at their defaults. Differences: none, with python-minifier 2.11.3 of the extra
+    ``demo``.
+
+    Args:
+        code: Python source code.
+        params: Parameters of the attack, defaults included.
+        rng: Random generator seeded with the seed of the attack.
+
+    Returns:
+        The status, the attacked code (the original one with ``TOOL_ERROR`` and
+        ``NOT_APPLICABLE``) and the details.
+    """
     rename = bool(params["rename"])
 
     def run() -> str:
+        """Minifies the code with python-minifier.
+
+        Returns:
+            The minified code.
+        """
         import python_minifier
 
         return str(python_minifier.minify(code, rename_locals=rename, rename_globals=False))
@@ -1540,14 +2586,12 @@ def _t4_1(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
     return _with_tool("T4.1", code, run)
 
 
-# ============================================================================ elenco
 _Apply = Callable[[str, dict[str, Any], random.Random], tuple[str, str, dict[str, Any]]]
 _FUNCS: dict[str, _Apply] = {
     "T1.1": _t1_1, "T1.2": _t1_2, "T1.3": _t1_3, "T1.4": _t1_4, "T1.5": _t1_5, "T1.6": _t1_6,
     "T2.1": _t2_1, "T2.4": _t2_4, "T2.4k": _t2_4k, "T2.5": _t2_5, "T4.1": _t4_1,
 }  # fmt: skip
 REMARK_ID = "T3.1"
-# Nota fissa della pagina (elenco degli esclusi dal punto 1 di P7.d, vedi il docstring del modulo).
 ATTACK_NOTE = (
     "Demonstration attacks copied from the benchmark; the LLM-based ones (T2.2, T2.3) are not "
     "available here, nor are T4.2 (JavaScript only), the Ruff rules of T2.1 or the benchmark's "
@@ -1594,7 +2638,17 @@ ATTACKS: dict[str, AttackSpec] = {
 def apply_attack(
     attack_id: str, code: str, params: dict[str, Any], seed: int = DEMO_SEED
 ) -> AttackResult:
-    """Applica un attacco deterministico (non T3.1, vedi ``remark``) con ``random.Random(seed)``."""
+    """Applies a deterministic attack (not T3.1, see ``remark``) with ``random.Random(seed)``.
+
+    Args:
+        attack_id: Identifier of the attack.
+        code: Python source code.
+        params: Parameters; the missing ones take their default.
+        seed: Seed of the attack.
+
+    Returns:
+        The result.
+    """
     spec = ATTACKS[attack_id]
     full = {p.name: params.get(p.name, p.default) for p in spec.params}
     status, new, detail = _FUNCS[attack_id](code, full, random.Random(seed))
@@ -1602,11 +2656,22 @@ def apply_attack(
 
 
 def remark(code: str, message_bits: str, key2: int, preset_name: str) -> AttackResult:
-    """T3.1 per i metodi post-hoc: ``t3/remark.py`` ``RemarkAttack`` (``_post_hoc_multibit``): il
-    metodo, con la stessa configurazione, riapplicato al codice marcato con una seconda chiave.
-    ``PARTIAL`` è un inserimento riuscito, ``FAILED`` con ``no_sites`` è ``UNCHANGED``.
-    Differenza: la seconda chiave è casuale e resta in memoria (nel benchmark è ``k2``). Il
-    risultato non contiene la chiave."""
+    """Applies T3.1 for the post-hoc methods (``RemarkAttack`` of ``t3/remark.py``).
+
+    The method, with the same configuration, is applied again to the marked code with a second
+    key (``_post_hoc_multibit``). ``PARTIAL`` is a successful embedding; ``FAILED`` with
+    ``no_sites`` is ``UNCHANGED``. Difference: the second key is random and stays in memory (in the
+    benchmark it is ``k2``). The result does not contain the key.
+
+    Args:
+        code: The marked code.
+        message_bits: Message of the re-marking, as 24 bits.
+        key2: The second key.
+        preset_name: Name of the preset.
+
+    Returns:
+        The result, with seed 0.
+    """
     from multimark.cli.demo import mark_code
 
     m = mark_code(code, message_bits, key2, preset_name)
