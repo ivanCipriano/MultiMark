@@ -1,198 +1,191 @@
-# multimark
+# MultiMark
 
-Watermark multi-bit post-hoc per codice Python (**MultiMark**, nome provvisorio) e
-reimplementazione di Multi-Channel Spread-Spectrum (**MCSS**, arXiv 2607.06009v1) come profilo
-dello stesso pacchetto. È il submodule `third_party/multimark` del benchmark `wm-bench`; adapter,
-shim e configurazioni del benchmark stanno lì, non qui.
+MultiMark is a post-hoc multi-bit watermark for Python code. It hides a message (24 bits in the
+benchmark) in code that already exists: structural channels choose between equivalent forms of a
+construct (for example `a < b` or `b > a`), the names channel chooses the spelling of local
+variable names, and a compact error-correcting code with erasure decoding spreads the message
+over the sites. The same package contains a reimplementation of Multi-Channel Spread-Spectrum
+(**MCSS**, arXiv 2607.06009v1) as the profile `mcss_profile()`.
 
-La specifica vincolante è [`PIPELINE_metodo.md`](PIPELINE_metodo.md); le differenze di `mcss` dal paper in
-[`docs/mcss_deviations.md`](docs/mcss_deviations.md); il codice ripreso da altri repository in
-[`PROVENANCE.md`](PROVENANCE.md).
+The library is the submodule `third_party/multimark` of the benchmark `wm-bench`. The adapters,
+shims and configurations of the benchmark live there, not here.
 
-## Stato
+## Documentation
 
-| Fase | Contenuto | Stato |
-|---|---|---|
-| P0 | scheletro, riconoscimento dei siti (8 canali strutturali + nomi), inventario; P0-bis candidati | fatto |
-| P1 | canali 9–14, scrittura LibCST, rinomina, legame, maschera, codice compatto, inserimento e rilevazione, autovalidazione | fatto (in attesa della lettura di Ivan) |
-| P3 | proponente neurale dei nomi (`names_neural.py`) | da fare |
-
-## Installazione
-
-Python ≥ 3.9. Dipendenza obbligatoria: `libcst`. `torch` e `transformers` solo con l'extra
-`[neural]`.
-
-```bash
-pip install -e .            # libreria
-pip install -e ".[dev]"     # più pytest, hypothesis, ruff, mypy
-```
-
-## Moduli
-
-| Modulo | Contenuto |
+| Document | Content |
 |---|---|
-| `multimark/_astindex.py` | visita in pre-ordine, unità di funzione e `fid` (§3.2), predicati `kind`/puro |
-| `multimark/channels.py` | i 14 canali: riconoscimento e lettura (opzione `channels`: `mcss8`, `extended`) |
-| `multimark/rewrite.py` | scrittura con LibCST delle forme dei siti e rinomina delle variabili (`ScopeProvider`) |
-| `multimark/layout.py` | posizioni di bit e maschera di ogni sito (legame per funzione, single run, posizionale) |
-| `multimark/sites.py` | ricerca dei siti, sovrapposizioni, rango (§3.3–3.4) |
-| `multimark/names.py` | canale dei nomi: variabili sito (anche di modulo), norm, stili V1/V1b, V2/V2b, `StaticProposer` (`data/name_synonyms.json`) |
-| `multimark/inventory.py`, `multimark/cli/inventory.py` | inventario dei siti per campione e per dataset |
-| `multimark/candidates.py`, `multimark/cli/candidates.py` | P0-bis: conteggio dei canali candidati (23 pattern, solo lettura; vedi `docs/reports/P0bis_candidati.md`) |
-| `multimark/config.py` | opzioni di §3.11 e profili `multimark_base()` / `mcss_profile()` |
-| `multimark/prf.py`, `codec.py`, `linking.py` | PRF, alfabeto a 6 bit, codice compatto e decodifica per cancellazioni, legame e maschera |
-| `multimark/embed.py`, `detect.py` | inserimento (§3.9) e rilevazione (§3.10) |
-| `multimark/synthetic.py`, `multimark/cli/selftest.py` | frammenti sintetici e autovalidazione di P1 (`docs/milestone_logs/P1_selftest.txt`) |
-| `multimark/cli/demo.py`, `multimark/cli/demo_web.py`, `multimark/cli/demo_attacks.py` | dimostratore P7.d: `mark`, `verify`, `show`, `web` (pagina Streamlit con attacchi dimostrativi) con le configurazioni congelate |
+| [`PIPELINE_metodo.md`](PIPELINE_metodo.md) | the binding specification of the method (sections §3.x are cited in the docstrings) |
+| [`docs/mcss_deviations.md`](docs/mcss_deviations.md) | the deviations MD1, MD2, … of the `mcss` profile from the MCSS paper |
+| [`PROVENANCE.md`](PROVENANCE.md) | code taken from other repositories |
+| [`docs/reports/`](docs/reports) | worked examples of phases P0, P0-bis, P1 and P8 (those of P0, P0-bis and P1 are checked by the `test_report_*` tests) |
+| [`docs/milestone_logs/`](docs/milestone_logs) | outputs of the self-validation and of the codec matrix check |
 
-## Inventario dei siti
+These documents are in Italian; the code, docstrings and command-line messages are in English.
+Some strings in the code and in the test data are in Italian (example code, comments inside the
+examples, expected outputs): they are data, not documentation, and stay as they are because
+changing them would change the behaviour or the expected results.
 
-Input: un JSONL con un oggetto per riga e il codice in un campo (default `code`).
+## Installation
+
+Python ≥ 3.9. The only required dependency is `libcst`.
 
 ```bash
-python -m multimark.cli.inventory --input codes.jsonl --output rows.csv \
-    --summary summary.txt --summary-json summary.json --id-field sample_id --label "L1 dev"
+pip install -e .                # library
+pip install -e ".[neural]"      # plus torch and transformers, for the neural name proposer
+pip install -e ".[demo]"        # plus streamlit, black, ruff, python-minifier (demo web page and attacks)
+pip install -e ".[dev]"         # plus pytest, hypothesis, ruff, mypy, black
 ```
 
-Opzioni: `--canonical {kind,paper}` (forme canoniche di `multimark` o di `mcss`), `--no-guards`
-(senza le condizioni semantiche dei canali, §4.2 punto 6), `--include-params` (parametri nel canale
-dei nomi, §7 punto C). Colonne per campione: `n_sites_total` (strutturali + `n_vars`),
-`n_sites_structural`, `n_sites_<canale>` per gli 8 canali, `n_vars`, `n_bits_v1` (strutturali +
-2·`n_vars`, capacità di `mcss`), `n_functions`, `n_duplicate_fids`, `loc`. Il riepilogo riporta
-media, mediana, P25, P75, la frazione di campioni con `n_sites_total ≥ 32`, `≥ 20`, `≥ 13` e la
-frazione di campioni con almeno un `fid` duplicato.
-
-## Inserimento e rilevazione
+## Usage
 
 ```python
-from multimark.config import multimark_base, mcss_profile
-from multimark.embed import embed
+from multimark.config import mcss_profile, multimark_base
 from multimark.detect import detect
+from multimark.embed import embed
 
-cfg = multimark_base()  # mcss_profile() per la reimplementazione di MCSS
-r = embed(code, "0101…(24 bit)", key, cfg)  # r.code, r.status (OK/PARTIAL/FAILED), r.extra
-d = detect(r.code, "0101…", key, cfg, registry_seed=global_seed)  # d.score, d.extra
+code = "def f(values):\n    total = 0\n    for v in values:\n        total += v\n    return total < 10\n"
+message = "101011001101111011110001"  # 24 bits, or a sequence of 0/1
+key = 1234567890                       # 64-bit integer; keep real keys out of the code
+
+cfg = multimark_base()
+r = embed(code, message, key, cfg)     # r.code, r.status ("OK", "PARTIAL", "FAILED"), r.extra
+d = detect(r.code, message, key, cfg, registry_seed=42)   # d.score, d.extra
+
+cfg = mcss_profile()                   # the MCSS reimplementation
+r = embed(code, message, key, cfg)
+d = detect(r.code, message, key, cfg, registry_seed=42, method="mcss")
 ```
 
-## Dimostratore (P7.d)
+`multimark.config.Config` holds every option of §3.11 of the specification, with the names of the
+protocol; its docstring describes them. The main ones are `message_bits` (length of the message),
+`t` and `parity_bits` (parity bits of the compact code; `parity_bits` was added for P8),
+`code_matrix`, `channels`, `linking`, `mask` and the `names_*` options. `multimark_base()` and
+`mcss_profile()` return the two base profiles; `Config.with_(...)` derives a variant.
 
-`python -m multimark.cli.demo` (o `multimark-demo` dopo `pip install -e .`) marca, verifica e mostra
-un file Python con una delle tre configurazioni congelate in P6 (`--preset`):
+Command-line tools (installed as scripts; `--help` lists the options):
 
-| Preimpostazione | Metodo | `config_hash` | Soglia τ Qwen / DeepSeek |
+| Command | Module | What it does |
+|---|---|---|
+| `multimark-inventory` | `multimark.cli.inventory` | inventory of the sites per sample and per dataset (JSONL in, CSV or JSONL and a summary out) |
+| `multimark-candidates` | `multimark.cli.candidates` | P0-bis: counts of 23 candidate patterns for new channels (read only) |
+| `multimark-selftest` | `multimark.cli.selftest` | self-validation of P1 on synthetic snippets |
+| `multimark-codec-matrices` | `multimark.cli.codec_matrices` | check of the matrices of the compact code |
+| `multimark-demo` | `multimark.cli.demo` | the demonstrator (below) |
+
+## Demo (P7.d)
+
+`multimark-demo` (or `python -m multimark.cli.demo`) marks, verifies and shows a Python file with
+one of the three configurations frozen in P6 (`--preset`):
+
+| Preset | Method | `config_hash` | Threshold τ Qwen / DeepSeek |
 |---|---|---|---|
-| `mcss_main` | `mcss` | `1d3087c73439` | 1,2621 / 1,2621 |
-| `multimark_prudent` (default) | `multimark`, opzioni di B | `e52b040770df` | 1,2274 / 1,3359 |
-| `multimark_high_capacity` | `multimark`, opzioni di D | `3fed1f1c1e24` | 1,5423 / 1,6105 |
+| `mcss_main` | `mcss` | `1d3087c73439` | 1.2621 / 1.2621 |
+| `multimark_prudent` (default) | `multimark`, options of B | `e52b040770df` | 1.2274 / 1.3359 |
+| `multimark_high_capacity` | `multimark`, options of D | `3fed1f1c1e24` | 1.5423 / 1.6105 |
 
-Le soglie sono quelle congelate del punteggio principale (`N_reg = 1`, decisione `score ≥ τ`), per il
-modello scelto con `--model {qwen25_coder_7b,deepseek_coder_6p7b}`. La chiave è un intero di 64 bit
-(decimale o `0x…`) letto da `--key-file` (fuori dal repository) o dalla variabile d'ambiente
-`MULTIMARK_KEY` (`--key-env` per cambiarla); non si passa mai sulla riga di comando. Il messaggio è
-di 24 bit: 24 cifre 0/1, `0x` con al più 6 cifre esadecimali o un decimale. Codici di uscita: 0 fatto
-(per `verify`: marchio rilevato), 1 inserimento fallito o marchio non rilevato, 2 errore d'uso.
-
-Esempio 1, chiave nuova e marcatura (scrive `esempio.marked.py` accanto all'originale e non
-sovrascrive mai un file esistente):
+The thresholds are the frozen ones of the main score (`N_reg = 1`, decision `score ≥ τ`) for the
+model chosen with `--model {qwen25_coder_7b,deepseek_coder_6p7b}`. The key is a 64-bit integer
+read from `--key-file` (outside the repository) or from the environment variable `MULTIMARK_KEY`
+(`--key-env` to change it); it is never passed on the command line. The message has 24 bits: 24
+digits 0/1, `0x` with at most 6 hexadecimal digits, or a decimal. Exit codes: 0 done (for
+`verify`: watermark detected), 1 embedding failed or watermark not detected, 2 usage error.
 
 ```bash
 python -c "import secrets; print(secrets.randbits(64))" > ~/.multimark_key
-python -m multimark.cli.demo mark esempio.py --key-file ~/.multimark_key \
-    --preset multimark_prudent --message 0xABCDEF
+multimark-demo mark example.py --key-file ~/.multimark_key --message 0xABCDEF   # writes example.marked.py
+multimark-demo verify example.marked.py --key-file ~/.multimark_key --message 0xABCDEF
+multimark-demo show example.py --key-file ~/.multimark_key   # sites of example.marked.py and the diff
 ```
 
-Esempio 2, verifica con il messaggio atteso (punteggio, soglia congelata, decisione, messaggio
-della decodifica aperta se c'è; senza `--message` solo la decodifica aperta):
+`mark` never overwrites an existing file. Files are read as `utf-8-sig`, so files with a BOM (for
+example written by Windows PowerShell with `Out-File -Encoding utf8`) are accepted.
 
-```bash
-python -m multimark.cli.demo verify esempio.marked.py --key-file ~/.multimark_key \
-    --preset multimark_prudent --message 0xABCDEF --model deepseek_coder_6p7b
-```
+`multimark-demo web --key-file ~/.multimark_key` starts the Streamlit page
+`multimark/cli/demo_web.py` on `127.0.0.1:8765` (`--port` to change it; needs the extra `demo`).
+The page loads no external resource, and the key is read only on the server: it never appears in
+the page or in the session state. The page embeds, verifies and applies demonstration attacks one
+after the other (`multimark/cli/demo_attacks.py`, fixed seed 2026):
 
-Esempio 3, chiave dalla variabile d'ambiente; siti letti nel file marcato (funzione, canale, rango,
-bit; con V1 e con due bit per nome il secondo bit di una variabile ha canale `names_b1`) e diff fra
-originale e marcato:
+| Attack | Differences from the benchmark |
+|---|---|
+| T1.1 formatting (`black` 24.10.0), T1.6 `snake_case`, T2.4k keep k functions | none |
+| T1.2 lint with fixes (`ruff check --fix` 0.7.4) | one file at a time instead of batches |
+| T1.3 comment removal | comments found with `tokenize`; mode `remove` only |
+| T1.4 renaming | `name_kind = random` only |
+| T1.5 localised edits | analysis with `ast`; `a and b and c` is a single node |
+| T2.1 refactoring | the AST catalogue only, without the Ruff rules |
+| T2.4 truncation | the target is the chosen function (default: the first) |
+| T2.5 dilution | a pool of 4 MBPP functions instead of `function_pools` |
+| T3.1 re-marking | the second key is random and kept only in the memory of the server |
+| T4.1 minification (`python-minifier` 2.11.3) | none (`rename_globals` false) |
 
-```bash
-export MULTIMARK_KEY="$(cat ~/.multimark_key)"
-python -m multimark.cli.demo show esempio.py --preset multimark_prudent   # usa esempio.marked.py
-```
+The attacks are copies of the logic of the deterministic attacks of `wm-bench`
+(`src/bench/attacks/`), rewritten with `ast`, `tokenize` and `libcst` and importing nothing from
+the benchmark. T2.2 and T2.3 (LLM) and T4.2 (JavaScript only) are not included. The results of the
+thesis come from the benchmark, not from this page.
 
-I file si leggono in `utf-8-sig`, quindi vanno bene anche quelli con BOM (per esempio scritti da
-Windows PowerShell con `Out-File -Encoding utf8`).
+## Package layout
 
-### Pagina web
+| Module | Content |
+|---|---|
+| `_astindex.py` | index of the `ast`: pre-order visit, function units and their `fid` |
+| `sites.py`, `channels.py` | search of the structural sites; the structural channels (recognition and reading) |
+| `scopes.py` | resolution of the scopes, for `canonical.same_kind = binding_order` |
+| `names.py`, `names_neural.py` | names channel and the static proposer (`data/name_synonyms.json`); neural proposer (MD31) |
+| `rewrite.py`, `rename_check.py` | writing with LibCST (forms of the sites, renaming); read-only check of a renaming |
+| `layout.py`, `linking.py` | positions in the codeword and mask of every site; linking of sites to bits |
+| `prf.py`, `codec.py`, `codec_check.py` | keyed PRF and seed derivation; message, 6-bit alphabet and compact code; check of the code matrices |
+| `config.py` | the options of §3.11 and the profiles `multimark_base()` and `mcss_profile()` |
+| `embed.py`, `detect.py` | embedding (§3.9) and detection (§3.10) |
+| `inventory.py`, `candidates.py` | inventory of the sites (P0) and of the candidate channels (P0-bis) |
+| `synthetic.py` | synthetic snippets for the property tests and the self-validation |
+| `cli/` | the command-line tools above, the demo web page and the demo attacks |
 
-`multimark-demo web` avvia in locale la pagina Streamlit `multimark/cli/demo_web.py`
-(`streamlit run`, solo su `127.0.0.1`, porta 8765 di default, `--port` per cambiarla, statistiche
-d'uso di Streamlit spente). Streamlit è nell'extra `demo` e si importa solo in quel file: la libreria
-e wm-bench non ne dipendono; se manca, `multimark-demo web` stampa come installarlo. La pagina non
-carica risorse esterne e funziona senza internet. La chiave si legge solo sul server, da
-`--key-file` o da `MULTIMARK_KEY`, e non compare mai nella pagina né nello stato della sessione.
-
-```bash
-pip install -e ".[demo]"
-multimark-demo web --key-file ~/.multimark_key     # poi http://127.0.0.1:8765
-```
-
-Su Windows (PowerShell):
-
-```powershell
-pip install -e ".[demo]"
-multimark-demo web --key-file "$HOME\.multimark_key"
-```
-
-La pagina e i messaggi dei sottocomandi sono in inglese. Nella barra laterale («Configuration»):
-preimpostazione («Preset (frozen in P6)»), modello della soglia («Model for the threshold»),
-linguaggio (solo Python) e messaggio esadecimale («Message (hex, 24 bits)», al più 6 cifre). Al
-centro: caricamento di un file `.py` («Upload a Python file») o area di testo («Original code»),
-«Embed watermark» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit
-inseriti, «Download the marked file»), area di testo modificabile con il codice marcato e «Verify»
-(«Watermark detected» o «Watermark not detected», punteggio contro la soglia congelata, messaggio
-estratto contro atteso). Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
-
-#### Attacchi
-
-Fra «Embed watermark» e «Verify» c'è il riquadro «Attack»: si sceglie l'attacco e i suoi parametri,
-«Apply attack» lo applica al codice del riquadro modificabile e mostra prima e dopo affiancati («Before
-the attack», «After the attack»); gli attacchi si applicano uno dopo l'altro (elenco «Attacks applied,
-in order» sotto il riquadro), «Restore marked code» torna al codice marcato e dopo un attacco «Verify»
-lavora sul codice attaccato. La pagina dice anche se il codice attaccato è ancora Python valido («The
-attacked code is still valid Python» o «… is no longer valid Python»).
-
-Gli attacchi (`multimark/cli/demo_attacks.py`) sono copie della logica di quelli deterministici del
-benchmark (`wm-bench`, `src/bench/attacks/`), riscritte con `ast`, `tokenize` e `libcst` invece di
-tree-sitter, senza importare niente dal benchmark e senza dipendenze nuove; le scelte casuali usano
-il seme fisso 2026, mostrato nella pagina. I risultati della tesi vengono dal benchmark.
-
-| Attacco | Parametri | Differenze dal benchmark |
-|---|---|---|
-| T1.1 formattazione | — | nessuna (`black` 24.10.0) |
-| T1.2 lint con correzione | — | un file alla volta invece dei lotti (`ruff check --fix`, 0.7.4) |
-| T1.3 rimozione dei commenti | `mode = remove` | commenti trovati con `tokenize` |
-| T1.4 rinomina | `ratio`, `name_kind = random` | nessuna (`natural` manca: usa la raccolta di nomi del benchmark) |
-| T1.5 modifiche localizzate | `k` | analisi con `ast`; `a and b and c` è un solo nodo |
-| T1.6 `snake_case` | `caps` | nessuna |
-| T2.1 refactoring | `b` | solo il catalogo AST: le regole Ruff mancano |
-| T2.4 troncamento | `p`, funzione bersaglio | bersaglio = la funzione indicata (default la prima) invece della funzione d'ingresso del problema |
-| T2.4k tiene k funzioni | `k` | nessuna |
-| T2.5 diluizione | `n`, `position` | raccolta di 4 funzioni MBPP invece di `function_pools` |
-| T3.1 ri-marcatura | messaggio | seconda chiave casuale tenuta solo nella memoria del server, mai mostrata |
-| T4.1 minificazione | `rename` | nessuna (`python-minifier` 2.11.3, `rename_globals` falso) |
-
-T1.1, T1.2 e T4.1 usano `black`, `ruff` e `python-minifier` dell'extra `demo`, con le versioni
-fissate nel benchmark; si importano o si lanciano solo in `demo_attacks.py`. Se mancano, nella pagina
-l'attacco è disattivato con la scritta «requires pip install multimark[demo]»; se la versione
-installata è diversa, la pagina lo dice sotto il risultato. Con `pip install -e ".[dev,demo]"` il
-`ruff` dell'ambiente diventa lo 0.7.4.
-
-Non ci sono T2.2 e T2.3 (LLM), T4.2 (solo JavaScript), le regole Ruff di T2.1, T1.3 `insert` e T1.4
-`natural` (raccolte di dati del benchmark).
-
-## Sviluppo
+## Tests
 
 ```bash
 pytest
-ruff check . && ruff format --check .
-mypy            # configurato con python_version = 3.9 (serve mypy < 1.16)
+ruff check .
 ```
+
+The suite has 1508 tests. One is skipped unless `MULTIMARK_NEURAL_MODEL` points to a local model
+(it needs the extra `neural` and, in practice, a GPU). The property tests use Hypothesis; the
+reference runs of the cleanup used `pytest --hypothesis-seed=0`. mypy is configured in
+`pyproject.toml` (Python 3.9, `mypy<1.16`).
+
+`tests/equivalence/` fixes the exact behaviour of the library. `cases.py` runs embedding,
+detection and message decoding on ten fixed programs with a fixed key, for:
+
+- the three configurations frozen in P6 (`mcss` main, MultiMark B and D, 24 bits);
+- the P8 configurations: message length m = 4, 8, …, 24 with the `parity_bits` and code matrix
+  of each length, B and D with and without names;
+- the code matrices, encoding and decoding, the error messages of invalid inputs and the two
+  profiles; and the outputs of `multimark.candidates`.
+
+The expected outputs (`tests/equivalence/fixtures/`) were generated on the `p8` branch and must
+never be regenerated to make a test pass. The tests also check that embedding and detection leave
+the global `random` generator untouched.
+
+## Versions used in the thesis
+
+| Version | Used for | What it is |
+|---|---|---|
+| `b2b6c18` | P6 | the commit of the submodule `third_party/multimark` of wm-bench, which stays there |
+| branch `p8` = `3ffc8ff` | P8 | `b2b6c18` plus the patches 0001–0015 of `wm-bench/patches/multimark_p8/`; its tree is identical to the one recorded there (`tree_3ffc8ff.txt`) |
+| branch `cleanup` | — | the `p8` library with documentation, English docstrings, tests and one refactoring without effects on behaviour |
+
+How the equivalence was checked:
+
+- **`b2b6c18` and `p8` give the same outputs on the P6 configurations.** The P6 group of the
+  equivalence tests uses only names that exist at `b2b6c18`; run on `b2b6c18`, it passes with the
+  expected outputs generated on `p8`. Apart from the demo (`multimark/cli/demo*.py`, P7.d), the
+  patches of P8 change the library in two places: the free number of parity bits `parity_bits`
+  (patch 0012) and `codec_check.analyse` with B < 9 (patch 0014).
+- **`cleanup` behaves like `p8`.** The full suite, equivalence tests included, gives the same
+  result, test by test, as on `p8` plus the new tests (checked after the refactoring and at the
+  end of every block of docstrings); the public interface (names and signatures of modules,
+  classes and functions, default values) is identical to `p8`; every commit of docstrings and
+  comments leaves the AST of every file unchanged.
+
+To use the library as in the thesis, check out `b2b6c18` for P6 or `p8` for P8. The branch
+`cleanup` gives the same outputs and is the one to read.
