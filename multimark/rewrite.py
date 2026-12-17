@@ -1,22 +1,25 @@
-"""Scrittura con LibCST (PIPELINE_metodo.md §3.3.3, §3.6.4): forme dei siti strutturali e rinomina
-delle variabili.
+"""Writing with LibCST: forms of the structural sites and renaming of the variables.
 
-**Lettura e scrittura.** Quali siti esistono e che valore hanno lo decide solo l'``ast``
-(``sites.py``, ``names.py``). LibCST serve solo a scrivere: il resto del file resta identico,
-commenti compresi. Dopo la scrittura il chiamante (``embed.py``) rilegge con ``ast`` e annulla i
-siti il cui valore non coincide.
+Reference: §3.3.3 and §3.6.4 of ``PIPELINE_metodo.md`` (the specification of the method).
 
-**Dal sito ``ast`` al nodo CST.** Il nodo CST corrispondente è quello dello stesso tipo con la
-stessa posizione d'inizio (§3.3.3). In LibCST la posizione di un nodo esclude le sue parentesi,
-come nell'``ast``; le colonne ``ast`` sono in byte UTF-8 e si convertono in caratteri. Per i nodi
-annidati dello stesso tipo con la stessa posizione (``a + 1 + 2``) decide l'ordine di visita: i
-nodi di ciascun tipo si ordinano per (posizione, ordine di visita) in entrambi gli alberi e si
-associano uno a uno; se i conteggi o le posizioni non coincidono, ``RewriteError``. I nodi dentro
-le f-string sono esclusi da entrambe le parti (MD15).
+**Reading and writing.** Which sites exist and which value they have is decided only by the
+``ast`` (``sites.py``, ``names.py``). LibCST is used only to write: the rest of the file stays
+identical, comments included. After writing, the caller (``embed.py``) reads the code again
+with ``ast`` and undoes the sites whose value does not match.
 
-**Forme non scrivibili.** Se la forma CST non è quella semplice attesa (es. ``L = []`` sulla
-stessa riga di un'altra istruzione, il ramo di un ``if`` scritto sulla riga dell'``if``), il sito
-resta com'è e la sua chiave torna in ``unwritable``: ``embed`` lo conta fra gli ``skipped_sites``.
+**From the ``ast`` site to the CST node.** The corresponding CST node is the one of the same
+type with the same start position (§3.3.3). In LibCST the position of a node excludes its
+parentheses, as in the ``ast``; the ``ast`` columns are in UTF-8 bytes and are converted into
+characters. For nested nodes of the same type with the same position (``a + 1 + 2``) the visit
+order decides: the nodes of each type are sorted by (position, visit order) in both trees and
+paired one to one; if the counts or the positions do not match, ``RewriteError``. The nodes
+inside f-strings are excluded on both sides (deviation MD15 from the MCSS paper, listed in
+``docs/mcss_deviations.md``).
+
+**Forms that cannot be written.** If the CST form is not the expected simple one (for example
+``L = []`` on the same line as another statement, or the branch of an ``if`` written on the
+line of the ``if``), the site stays as it is and its key goes into ``unwritable``: ``embed``
+counts it among the ``skipped_sites``.
 """
 
 from __future__ import annotations
@@ -41,10 +44,8 @@ from multimark.sites import Site
 
 
 class RewriteError(RuntimeError):
-    """Gli alberi ``ast`` e CST non si corrispondono (conteggi o posizioni diversi)."""
+    """The ``ast`` and CST trees do not match (different counts or positions)."""
 
-
-# ---------------------------------------------------------------------- corrispondenza ast → CST
 
 _AST_TO_CST: dict[type, type] = {
     ast.Assign: cst.Assign,
@@ -64,13 +65,29 @@ _AST_TO_CST: dict[type, type] = {
 
 
 class _Collector(cst.CSTVisitor):
-    """Nodi CST dei tipi che servono, in ordine di visita, fuori dalle f-string."""
+    """Collects the CST nodes of the needed types, in visit order, outside f-strings.
+
+    Asynchronous ``for`` loops are skipped, like the ``ast.AsyncFor`` nodes that do not match
+    ``ast.For``.
+
+    Attributes:
+        nodes: For each CST type of the correspondence, its nodes in visit order.
+    """
 
     def __init__(self) -> None:
+        """Initializes empty lists and the f-string depth."""
         self.nodes: dict[type, list[cst.CSTNode]] = {t: [] for t in set(_AST_TO_CST.values())}
         self._fstring = 0
 
     def on_visit(self, node: cst.CSTNode) -> bool:
+        """Records a node, or enters an f-string.
+
+        Args:
+            node: The visited node.
+
+        Returns:
+            ``True``, to visit the children.
+        """
         if isinstance(node, cst.FormattedString):
             self._fstring += 1
         elif self._fstring == 0 and type(node) in self.nodes:
@@ -79,19 +96,53 @@ class _Collector(cst.CSTVisitor):
         return True
 
     def on_leave(self, original_node: cst.CSTNode) -> None:
+        """Leaves an f-string.
+
+        Args:
+            original_node: The node being left.
+        """
         if isinstance(original_node, cst.FormattedString):
             self._fstring -= 1
 
 
 def _char_col(lines: list[str], lineno: int, col_bytes: int) -> int:
+    """Converts an ``ast`` column (UTF-8 bytes) into a column in characters.
+
+    Args:
+        lines: Lines of the source, with their line ends.
+        lineno: Line number (1-based).
+        col_bytes: Column in bytes.
+
+    Returns:
+        The column in characters; 0 for a line outside the source.
+    """
     line = lines[lineno - 1] if 0 < lineno <= len(lines) else ""
     return len(line.encode("utf-8")[:col_bytes].decode("utf-8", errors="replace"))
 
 
 class CstMap:
-    """Corrispondenza nodo ``ast`` → nodo CST per un modulo (stesso sorgente)."""
+    """Correspondence from ``ast`` nodes to CST nodes for one module (same source).
+
+    Attributes:
+        code: The source code.
+        index: Index of the ``ast`` of the code.
+        wrapper: LibCST metadata wrapper of the code.
+    """
 
     def __init__(self, code: str, index: AstIndex, wrapper: MetadataWrapper) -> None:
+        """Pairs the ``ast`` and CST nodes of each type of the correspondence.
+
+        Functions are checked by name, because in LibCST the position of a function starts at its
+        decorators, and in the ``ast`` at the ``def`` line.
+
+        Args:
+            code: The source code.
+            index: Index of the ``ast`` of the code.
+            wrapper: LibCST metadata wrapper of the same code.
+
+        Raises:
+            RewriteError: If the counts, the positions or the function names do not match.
+        """
         self.code = code
         self.index = index
         self.wrapper = wrapper
@@ -129,8 +180,6 @@ class CstMap:
             )
             for a, c in zip(a_sorted, c_sorted):
                 if isinstance(a, FUNCTION_TYPES):
-                    # In LibCST la posizione di una funzione parte dai decoratori, nell'ast dalla
-                    # riga ``def``: per le funzioni si controlla il nome.
                     assert isinstance(c, cst.FunctionDef)
                     if c.name.value != a.name:
                         raise RewriteError(f"function {a.name} vs cst {c.name.value}")
@@ -145,21 +194,44 @@ class CstMap:
                 self._map[id(a)] = c
 
     def cst_of(self, node: ast.AST) -> cst.CSTNode:
+        """Returns the CST node of an ``ast`` node.
+
+        Args:
+            node: An ``ast`` node of a mapped type.
+
+        Returns:
+            The corresponding CST node.
+        """
         return self._map[id(node)]
 
-
-# ---------------------------------------------------------------------- utilità CST
 
 _SPACE = cst.SimpleWhitespace(" ")
 
 
 def _paren(e: Any) -> Any:
+    """Wraps an expression in parentheses unless it already has some.
+
+    Args:
+        e: A CST expression.
+
+    Returns:
+        The expression with parentheses.
+    """
     if getattr(e, "lpar", None):
         return e
     return e.with_changes(lpar=[cst.LeftParen()], rpar=[cst.RightParen()])
 
 
 def _paren_if(e: Any, kinds: tuple) -> Any:
+    """Wraps an expression in parentheses if it is of one of the given types.
+
+    Args:
+        e: A CST expression.
+        kinds: CST types that need parentheses.
+
+    Returns:
+        The expression, with parentheses when needed.
+    """
     return _paren(e) if isinstance(e, kinds) and not e.lpar else e
 
 
@@ -177,7 +249,14 @@ _NON_ATOMS = (
 
 
 def _ws(w: Any) -> Any:
-    """Spazio intorno a una parola chiave (``is``): mai vuoto."""
+    """Returns the whitespace around a keyword (``is``), never empty.
+
+    Args:
+        w: Whitespace node.
+
+    Returns:
+        A single space instead of an empty ``SimpleWhitespace``, otherwise ``w``.
+    """
     if isinstance(w, cst.SimpleWhitespace) and w.value == "":
         return _SPACE
     return w
@@ -211,8 +290,15 @@ _MIRROR: dict[type, type] = {
 
 
 def _block_statements(body: Any) -> Optional[list]:
-    """Istruzioni di un corpo come lista di istruzioni di blocco (``SimpleStatementSuite`` →
-    una ``SimpleStatementLine``)."""
+    """Returns the statements of a body as a list of block statements.
+
+    Args:
+        body: Body of a compound statement.
+
+    Returns:
+        The statements of an ``IndentedBlock``; a ``SimpleStatementSuite`` becomes one
+        ``SimpleStatementLine``; ``None`` for anything else.
+    """
     if isinstance(body, cst.IndentedBlock):
         return list(body.body)
     if isinstance(body, cst.SimpleStatementSuite):
@@ -221,7 +307,15 @@ def _block_statements(body: Any) -> Optional[list]:
 
 
 def _single_small(stmt: Any, kind: type) -> Optional[Any]:
-    """La sola istruzione semplice di una ``SimpleStatementLine``, se è di tipo ``kind``."""
+    """Returns the only simple statement of a line, if it is of a given type.
+
+    Args:
+        stmt: A block statement.
+        kind: Expected CST type.
+
+    Returns:
+        The simple statement, or ``None``.
+    """
     if isinstance(stmt, cst.SimpleStatementLine) and len(stmt.body) == 1:
         small = stmt.body[0]
         if isinstance(small, kind):
@@ -230,12 +324,28 @@ def _single_small(stmt: Any, kind: type) -> Optional[Any]:
 
 
 def _flatten_and(e: Any) -> list:
+    """Splits an ``and`` chain without parentheses into its operands.
+
+    Args:
+        e: A CST expression.
+
+    Returns:
+        The operands, left to right.
+    """
     if isinstance(e, cst.BooleanOperation) and isinstance(e.operator, cst.And) and not e.lpar:
         return _flatten_and(e.left) + _flatten_and(e.right)
     return [e]
 
 
 def _and_chain(parts: list) -> Any:
+    """Joins operands into an ``and`` chain.
+
+    Args:
+        parts: The operands, at least one.
+
+    Returns:
+        The left-associative ``and`` expression.
+    """
     expr = parts[0]
     for p in parts[1:]:
         expr = cst.BooleanOperation(left=expr, operator=cst.And(), right=p)
@@ -246,17 +356,28 @@ _AND_OPERAND_PARENS = (cst.IfExp, cst.Lambda, cst.NamedExpr)
 
 
 def _and_operand(e: Any) -> Any:
+    """Adds the parentheses that an operand of ``and`` needs.
+
+    Args:
+        e: A CST expression.
+
+    Returns:
+        The expression, with parentheses for an ``or`` without parentheses, an ``IfExp``, a
+        ``Lambda`` or a ``NamedExpr``.
+    """
     if isinstance(e, cst.BooleanOperation) and isinstance(e.operator, cst.Or) and not e.lpar:
         return _paren(e)
     return _paren_if(e, _AND_OPERAND_PARENS)
 
 
-# ---------------------------------------------------------------------- scrittura dei siti
-
-
 @dataclass(frozen=True)
 class WriteRequest:
-    """Sito ``ast`` da scrivere nella forma ``target`` (0 o 1)."""
+    """An ``ast`` site to write in a form.
+
+    Attributes:
+        site: The site.
+        target: Requested form, 0 or 1.
+    """
 
     site: Site
     target: int
@@ -266,25 +387,58 @@ _STATEMENT_CHANNELS = ("list_comp", "ternary", "else_return")
 
 
 class _Writer(cst.CSTTransformer):
-    """Applica le forme richieste ai nodi CST pianificati (``id(nodo originale)`` → piano)."""
+    """Applies the requested forms to the planned CST nodes.
+
+    Attributes:
+        plan: For each ``id`` of an original CST node, its request and extra information.
+        unwritable: Keys (``Site.uid``) of the sites that could not be written.
+    """
 
     def __init__(self, plan: dict[int, tuple[WriteRequest, dict]]) -> None:
+        """Initializes the writer.
+
+        Args:
+            plan: For each ``id`` of an original CST node, its request and extra information.
+        """
         super().__init__()
         self.plan = plan
         self.unwritable: set[tuple] = set()
 
-    # -- utilità
     def _get(self, node: cst.CSTNode, *channels: str) -> Optional[tuple[WriteRequest, dict]]:
+        """Returns the plan of a node, if it belongs to one of some channels.
+
+        Args:
+            node: Original CST node.
+            *channels: Accepted channels.
+
+        Returns:
+            ``(request, information)``, or ``None``.
+        """
         entry = self.plan.get(id(node))
         if entry is None or entry[0].site.channel not in channels:
             return None
         return entry
 
     def _fail(self, req: WriteRequest) -> None:
+        """Records a site that cannot be written.
+
+        Args:
+            req: Its request.
+        """
         self.unwritable.add(req.site.uid)
 
-    # -- canale 1
     def leave_Assign(self, original_node: cst.Assign, updated_node: cst.Assign) -> Any:
+        """Channel 1: writes ``x = x op e`` as ``x op= e``.
+
+        Args:
+            original_node: The ``Assign`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Assign`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "aug_assign")
         if entry is None:
             return updated_node
@@ -305,6 +459,17 @@ class _Writer(cst.CSTTransformer):
         )
 
     def leave_AugAssign(self, original_node: cst.AugAssign, updated_node: cst.AugAssign) -> Any:
+        """Channel 1: writes ``x op= e`` as ``x = x op e``.
+
+        Args:
+            original_node: The ``AugAssign`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``AugAssign`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "aug_assign")
         if entry is None:
             return updated_node
@@ -322,8 +487,18 @@ class _Writer(cst.CSTTransformer):
         )
         return cst.Assign(targets=[target], value=value, semicolon=updated_node.semicolon)
 
-    # -- canali 2, 3, 8
     def leave_Comparison(self, original_node: cst.Comparison, updated_node: cst.Comparison) -> Any:
+        """Channels 2, 3 and 8: mirrors a comparison or switches ``is``/``==``.
+
+        Args:
+            original_node: The ``Comparison`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Comparison`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "compare_dir", "equality_dir", "none_check")
         if entry is None:
             return updated_node
@@ -350,10 +525,22 @@ class _Writer(cst.CSTTransformer):
             comparisons=[target.with_changes(operator=mirrored, comparator=updated_node.left)],
         )
 
-    # -- canali 6, 13
     def leave_BinaryOperation(
         self, original_node: cst.BinaryOperation, updated_node: cst.BinaryOperation
     ) -> Any:
+        """Channels 6 and 13: swaps the operands, or switches ``x * x`` and ``x ** 2``.
+
+        ``x ** 2`` becomes ``(x * x)`` when the parent binds more tightly than ``*``.
+
+        Args:
+            original_node: The ``BinaryOperation`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``BinaryOperation`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "operand_order", "square")
         if entry is None:
             return updated_node
@@ -361,7 +548,7 @@ class _Writer(cst.CSTTransformer):
         if req.site.channel == "operand_order":
             return updated_node.with_changes(left=updated_node.right, right=updated_node.left)
         op: Any = updated_node.operator
-        if req.target == 1:  # x * x → x ** 2
+        if req.target == 1:
             power = cst.Power(
                 whitespace_before=op.whitespace_before, whitespace_after=op.whitespace_after
             )
@@ -372,18 +559,52 @@ class _Writer(cst.CSTTransformer):
         new = updated_node.with_changes(operator=mult, right=updated_node.left.deep_clone())
         return _paren(new) if info.get("parens") else new
 
-    # -- canali 7, 9
     def leave_List(self, original_node: cst.List, updated_node: cst.List) -> Any:
+        """Channel 7: writes ``[]`` as ``list()``.
+
+        Args:
+            original_node: The ``List`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``List`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         if self._get(original_node, "empty_coll") is None:
             return updated_node
         return cst.Call(func=cst.Name("list"), lpar=updated_node.lpar, rpar=updated_node.rpar)
 
     def leave_Dict(self, original_node: cst.Dict, updated_node: cst.Dict) -> Any:
+        """Channel 7: writes ``{}`` as ``dict()``.
+
+        Args:
+            original_node: The ``Dict`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Dict`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         if self._get(original_node, "empty_coll") is None:
             return updated_node
         return cst.Call(func=cst.Name("dict"), lpar=updated_node.lpar, rpar=updated_node.rpar)
 
     def leave_Call(self, original_node: cst.Call, updated_node: cst.Call) -> Any:
+        """Channels 7 and 9: ``list()``/``dict()`` to literals, and ``range``.
+
+        ``range(0, n)`` becomes ``range(n)`` and the other way round.
+
+        Args:
+            original_node: The ``Call`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Call`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "empty_coll", "range_zero")
         if entry is None:
             return updated_node
@@ -395,13 +616,23 @@ class _Writer(cst.CSTTransformer):
                 return cst.List(elements=[], lpar=updated_node.lpar, rpar=updated_node.rpar)
             return cst.Dict(elements=[], lpar=updated_node.lpar, rpar=updated_node.rpar)
         args = list(updated_node.args)
-        if req.target == 1:  # range(0, n) → range(n)
+        if req.target == 1:
             return updated_node.with_changes(args=[args[1]])
         zero = cst.Arg(cst.Integer("0"), comma=cst.Comma(whitespace_after=_SPACE))
         return updated_node.with_changes(args=[zero, args[0]])
 
-    # -- canale 10
     def leave_Subscript(self, original_node: cst.Subscript, updated_node: cst.Subscript) -> Any:
+        """Channel 10: adds or removes the lower bound ``0`` of a slice.
+
+        Args:
+            original_node: The ``Subscript`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Subscript`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "slice_lower")
         if entry is None:
             return updated_node
@@ -415,8 +646,18 @@ class _Writer(cst.CSTTransformer):
             slice=[element.with_changes(slice=sl.with_changes(lower=lower))]
         )
 
-    # -- canale 14
     def leave_Return(self, original_node: cst.Return, updated_node: cst.Return) -> Any:
+        """Channel 14: switches ``return None`` and ``return``.
+
+        Args:
+            original_node: The ``Return`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``Return`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "return_none")
         if entry is None:
             return updated_node
@@ -426,13 +667,23 @@ class _Writer(cst.CSTTransformer):
             )
         return updated_node.with_changes(value=cst.Name("None"), whitespace_after_return=_SPACE)
 
-    # -- canale 12
     def leave_If(self, original_node: cst.If, updated_node: cst.If) -> Any:
+        """Channel 12: merges ``if a: if b:`` into ``if a and b:``, or splits it.
+
+        Args:
+            original_node: The ``If`` before the changes of its children; it
+                identifies the plan.
+            updated_node: The ``If`` with the changes of its children.
+
+        Returns:
+            The node in the requested form, or ``updated_node`` if it has no plan or cannot
+            be written.
+        """
         entry = self._get(original_node, "nested_if")
         if entry is None:
             return updated_node
         req = entry[0]
-        if req.target == 1:  # if a: if b: … → if a and b: …
+        if req.target == 1:
             outer_body = updated_node.body
             inner = outer_body.body[0] if isinstance(outer_body, cst.IndentedBlock) else None
             if not isinstance(inner, cst.If) or len(outer_body.body) != 1:
@@ -458,21 +709,45 @@ class _Writer(cst.CSTTransformer):
         inner_if = cst.If(test=_and_chain(parts[1:]), body=updated_node.body)
         return updated_node.with_changes(test=parts[0], body=cst.IndentedBlock(body=[inner_if]))
 
-    # -- canali 4, 5, 11: liste di istruzioni
     def leave_IndentedBlock(
         self, original_node: cst.IndentedBlock, updated_node: cst.IndentedBlock
     ) -> Any:
+        """Channels 4, 5 and 11: rewrites the statements of a block.
+
+        Args:
+            original_node: The block before the changes of its children.
+            updated_node: The block with the changes of its children.
+
+        Returns:
+            The block with the rewritten statements.
+        """
         return updated_node.with_changes(
             body=self._rewrite_block(list(original_node.body), list(updated_node.body))
         )
 
     def leave_Module(self, original_node: cst.Module, updated_node: cst.Module) -> Any:
+        """Channels 4, 5 and 11: rewrites the top-level statements of the module.
+
+        Args:
+            original_node: The module before the changes of its children.
+            updated_node: The module with the changes of its children.
+
+        Returns:
+            The module with the rewritten statements.
+        """
         return updated_node.with_changes(
             body=self._rewrite_block(list(original_node.body), list(updated_node.body))
         )
 
     def _statement_entry(self, stmt: cst.CSTNode) -> Optional[tuple[WriteRequest, dict]]:
-        """Piano di un'istruzione radice di un sito di canale 4, 5 o 11."""
+        """Returns the plan of a statement that is the root of a site of channel 4, 5 or 11.
+
+        Args:
+            stmt: Original block statement.
+
+        Returns:
+            ``(request, information)``, or ``None``.
+        """
         if isinstance(stmt, cst.SimpleStatementLine):
             for small in stmt.body:
                 entry = self._get(small, "list_comp", "ternary")
@@ -482,6 +757,20 @@ class _Writer(cst.CSTTransformer):
         return self._get(stmt, *_STATEMENT_CHANNELS)
 
     def _rewrite_block(self, orig: list, upd: list) -> list:
+        """Rewrites the ``list_comp``, ``ternary`` and ``else_return`` sites of a block.
+
+        First ``list_comp`` and ``ternary``, left to right; then ``else_return`` from right to
+        left (§3.3.1b row 11): form 0 moves the ``else`` statements after the ``if`` (only when
+        the ``if`` is the last statement), form 1 moves all the following statements into
+        ``else``.
+
+        Args:
+            orig: Original statements, which identify the plans.
+            upd: The same statements with the changes of their children.
+
+        Returns:
+            The new statements of the block.
+        """
         new: list = []
         origin: list = []
         i = 0
@@ -502,7 +791,7 @@ class _Writer(cst.CSTTransformer):
                         consumed = 2
                 else:
                     out = self._comp_to_loop(upd[i])
-            else:  # ternary
+            else:
                 out = (
                     self._if_to_ifexp(upd[i]) if req.site.value == 0 else self._ifexp_to_if(upd[i])
                 )
@@ -515,7 +804,6 @@ class _Writer(cst.CSTTransformer):
             new.extend(out)
             origin.extend([None] * len(out))
             i += consumed
-        # else_return, da destra verso sinistra (§3.3.1b riga 11)
         for j in range(len(new) - 1, -1, -1):
             o = origin[j]
             entry = self._get(o, "else_return") if o is not None else None
@@ -523,7 +811,7 @@ class _Writer(cst.CSTTransformer):
                 continue
             req = entry[0]
             stmt = new[j]
-            if req.site.value == 0:  # else: Y → Y dopo l'if
+            if req.site.value == 0:
                 moved = (
                     _block_statements(stmt.orelse.body)
                     if isinstance(stmt.orelse, cst.Else)
@@ -538,7 +826,7 @@ class _Writer(cst.CSTTransformer):
                     )
                 new[j : j + 1] = [stmt.with_changes(orelse=None), *moved]
                 origin[j : j + 1] = [o, *([None] * len(moved))]
-            else:  # Y dopo l'if → else: Y
+            else:
                 rest = new[j + 1 :]
                 if not rest:
                     self._fail(req)
@@ -549,6 +837,15 @@ class _Writer(cst.CSTTransformer):
         return new
 
     def _loop_to_comp(self, assign_line: Any, loop: Any) -> Optional[list]:
+        """Writes ``L = []`` and an append loop as ``L = [expr for x in it]``.
+
+        Args:
+            assign_line: Line of the assignment.
+            loop: The loop that follows it.
+
+        Returns:
+            The new line, or ``None`` if the CST form is not the expected one.
+        """
         assign = _single_small(assign_line, cst.Assign)
         if assign is None or not isinstance(loop, cst.For) or loop.orelse is not None:
             return None
@@ -569,6 +866,14 @@ class _Writer(cst.CSTTransformer):
         return [line]
 
     def _comp_to_loop(self, line: Any) -> Optional[list]:
+        """Writes ``L = [expr for x in it]`` as ``L = []`` and an append loop.
+
+        Args:
+            line: Line of the assignment.
+
+        Returns:
+            The assignment and the loop, or ``None`` if the CST form is not the expected one.
+        """
         assign = _single_small(line, cst.Assign)
         comp = assign.value if assign is not None else None
         if not isinstance(comp, cst.ListComp) or comp.lpar:
@@ -592,6 +897,14 @@ class _Writer(cst.CSTTransformer):
         return [first, loop]
 
     def _if_to_ifexp(self, stmt: Any) -> Optional[list]:
+        """Writes ``if t: x = a else: x = b`` as ``x = a if t else b``.
+
+        Args:
+            stmt: The ``if`` statement.
+
+        Returns:
+            The new line, or ``None`` if the CST form is not the expected one.
+        """
         if not isinstance(stmt, cst.If) or not isinstance(stmt.orelse, cst.Else):
             return None
         body, other = _block_statements(stmt.body), _block_statements(stmt.orelse.body)
@@ -603,6 +916,7 @@ class _Writer(cst.CSTTransformer):
         branch = (cst.Lambda, cst.IfExp, cst.NamedExpr)
 
         def wrap(e: Any) -> Any:
+            """Adds the parentheses that a part of the conditional expression needs."""
             if isinstance(e, cst.Tuple) and not e.lpar:
                 return _paren(e)
             return _paren_if(e, branch)
@@ -615,6 +929,14 @@ class _Writer(cst.CSTTransformer):
         return [line]
 
     def _ifexp_to_if(self, line: Any) -> Optional[list]:
+        """Writes ``x = a if t else b`` as ``if t: x = a else: x = b``.
+
+        Args:
+            line: Line of the assignment.
+
+        Returns:
+            The new ``if``, or ``None`` if the CST form is not the expected one.
+        """
         assign = _single_small(line, cst.Assign)
         exp = assign.value if assign is not None else None
         if not isinstance(exp, cst.IfExp) or exp.lpar:
@@ -637,7 +959,16 @@ class _Writer(cst.CSTTransformer):
 
 
 def _needs_mult_parens(site: Site, index: AstIndex) -> bool:
-    """``x ** 2`` → ``x * x`` richiede parentesi se il genitore lega più di ``*``."""
+    """Checks whether ``x ** 2`` written as ``x * x`` needs parentheses.
+
+    Args:
+        site: The ``square`` site.
+        index: Index of the module.
+
+    Returns:
+        ``True`` if the parent binds more tightly than ``*`` (unary operator, ``await``, or a binary
+        operator other than ``+`` and ``-``).
+    """
     parent = index.parent_of(site.node)
     if isinstance(parent, (ast.UnaryOp, ast.Await)):
         return True
@@ -647,7 +978,19 @@ def _needs_mult_parens(site: Site, index: AstIndex) -> bool:
 def write_structural(
     code: str, index: AstIndex, requests: list[WriteRequest]
 ) -> tuple[str, set[tuple]]:
-    """Scrive le forme richieste. Restituisce il codice e le chiavi dei siti non scrivibili."""
+    """Writes the requested forms of structural sites.
+
+    Args:
+        code: The source code.
+        index: Index of the ``ast`` of the code.
+        requests: Sites and requested forms; those already in their form are skipped.
+
+    Returns:
+        The new code and the keys (``Site.uid``) of the sites that could not be written.
+
+    Raises:
+        RewriteError: If the ``ast`` and CST trees do not match.
+    """
     todo = [r for r in requests if r.target != r.site.value]
     if not todo:
         return code, set()
@@ -664,24 +1007,50 @@ def write_structural(
     return new_module.code, writer.unwritable
 
 
-# ---------------------------------------------------------------------- rinomina (§3.6.4)
-
-
 class _Renamer(cst.CSTTransformer):
+    """Renames ``Name`` nodes.
+
+    Attributes:
+        names: New name for each ``id`` of an original ``Name`` node.
+    """
     def __init__(self, names: dict[int, str]) -> None:
+        """Initializes the renamer.
+
+        Args:
+            names: New name for each ``id`` of an original ``Name`` node.
+        """
         super().__init__()
         self.names = names
 
     def leave_Name(self, original_node: cst.Name, updated_node: cst.Name) -> Any:
+        """Renames a ``Name`` node if it is planned.
+
+        Args:
+            original_node: The node before the changes.
+            updated_node: The node with the changes.
+
+        Returns:
+            The node with the new name, or ``updated_node``.
+        """
         new = self.names.get(id(original_node))
         return updated_node.with_changes(value=new) if new is not None else updated_node
 
 
 def _subtree_ids(node: cst.CSTNode) -> set[int]:
+    """Collects the ``id`` of the nodes of a CST subtree.
+
+    Args:
+        node: Root of the subtree.
+
+    Returns:
+        The ``id`` of the root and of all its descendants.
+    """
     out: set[int] = set()
 
     class _V(cst.CSTVisitor):
+        """Visitor that records every visited node."""
         def on_visit(self, n: cst.CSTNode) -> bool:
+            """Records a node and visits its children."""
             out.add(id(n))
             return True
 
@@ -690,14 +1059,23 @@ def _subtree_ids(node: cst.CSTNode) -> set[int]:
 
 
 def _resolves_to(scope: Any, name: str, target: Any) -> bool:
-    """Vero se ``name`` letto in ``scope`` si risolve, con le regole di Python, alla variabile di
-    ``target``: si sale negli scope esterni (saltando i corpi di classe, che dagli scope interni
-    non si vedono) e ci si ferma al primo scope che lega ``name``.
+    """Checks whether a name read in a scope resolves to the variable of a target scope.
 
-    Serve perché LibCST attacca le letture «precedenti» a un binding locale anche ai binding
-    omonimi dello scope esterno (``Assignment.record_accesses``): in ``def f(n): while n: n //= 2``
-    le letture di ``n`` prima di ``n //= 2`` risultano anche riferimenti della ``n`` di modulo,
-    mentre per Python ``n`` è locale in tutta la funzione."""
+    The lookup follows the rules of Python: it goes up through the outer scopes (skipping class
+    bodies, which are not visible from inner scopes) and stops at the first scope that binds
+    ``name``. It is needed because LibCST also attaches the reads "before" a local binding to the
+    bindings with the same name in the outer scope (``Assignment.record_accesses``): in
+    ``def f(n): while n: n //= 2`` the reads of ``n`` before ``n //= 2`` also appear as references
+    of the module ``n``, while for Python ``n`` is local in the whole function.
+
+    Args:
+        scope: Scope of the read.
+        name: The name read.
+        target: Scope of the variable.
+
+    Returns:
+        ``True`` if the read refers to the variable of ``target``.
+    """
     current = scope
     while current is not None:
         if isinstance(current, ClassScope) and current is not scope:
@@ -716,9 +1094,25 @@ def _resolves_to(scope: Any, name: str, target: Any) -> bool:
 def rename_variables(
     code: str, index: AstIndex, renames: list[tuple[NameSite, str]]
 ) -> tuple[str, set[tuple]]:
-    """Rinomina le variabili sito (tutte le occorrenze del binding nella funzione, o nello scope
-    del modulo, con ``ScopeProvider``). Restituisce il codice e le chiavi dei siti non
-    rinominabili (accessi che non sono ``Name``, es. annotazioni in stringa)."""
+    """Renames variables that are sites.
+
+    All the occurrences of the binding are renamed, in the function or in the module scope, with
+    ``ScopeProvider``; reads that resolve to a variable with the same name in an inner scope are
+    skipped. The function scopes inside a unit are computed once per unit (only for time: with 2
+    bits per name, MD27, there are many more renamings per function).
+
+    Args:
+        code: The source code.
+        index: Index of the ``ast`` of the code.
+        renames: Variables and their new names.
+
+    Returns:
+        The new code and the keys (``NameSite.uid``) of the sites that cannot be renamed (accesses
+        that are not ``Name`` nodes, for example annotations in strings).
+
+    Raises:
+        RewriteError: If the ``ast`` and CST trees do not match.
+    """
     if not renames:
         return code, set()
     wrapper = MetadataWrapper(cst.parse_module(code))
@@ -735,8 +1129,6 @@ def rename_variables(
         else:
             assert site.unit.node is not None
             func = mapping.cst_of(site.unit.node)
-            # scope di funzione dentro l'unità, calcolati una volta per unità (solo tempo: con 2
-            # bit per nome, MD27, le rinomine per funzione sono molte di più)
             if id(func) not in unit_scopes:
                 inside = _subtree_ids(func)
                 unit_scopes[id(func)] = [
@@ -759,7 +1151,7 @@ def rename_variables(
                 nodes.append(node)
                 for access in assignment.references:
                     if not _resolves_to(access.scope, site.name, scope):
-                        continue  # lettura di una variabile omonima di uno scope interno
+                        continue
                     if not isinstance(access.node, cst.Name):
                         ok = False
                         break
