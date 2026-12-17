@@ -165,6 +165,10 @@ class ReadOptions:
                 November).
             NotImplementedError: For ``channels="extended+str"``: channel 15 (``str_method`` with a
                 guard) waits for decision P of §7 of the specification.
+
+        Todo:
+            * Implement channel 15 (``str_method`` with a guard, option
+              ``channels="extended+str"``) after decision P of §7 of the specification.
         """
         if self.canonical not in CANONICAL_MODES:
             raise ValueError(f"canonical must be one of {CANONICAL_MODES}: {self.canonical!r}")

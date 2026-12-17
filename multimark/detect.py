@@ -192,6 +192,10 @@ def _load_weights(cfg: Config) -> Optional[dict[str, float]]:
     Raises:
         NotImplementedError: For ``voting=weighted_erasure``: the specification names a "weighted
             vote with erasures" without defining it (phase P7.5).
+
+    Todo:
+        * Define and implement ``voting=weighted_erasure`` once the specification defines the
+          weighted vote with erasures (phase P7.5).
     """
     if cfg.voting == "simple":
         return None
