@@ -1,8 +1,14 @@
-"""Pagina Streamlit del dimostratore (``multimark/cli/demo_web.py``) con ``streamlit.testing``:
-inserimento, verifica, errore di sintassi come avviso, chiave mai nella pagina né in
-``st.session_state``. Saltati se Streamlit non c'è (extra ``[demo]``).
+"""Tests of the Streamlit page of the demo (``multimark/cli/demo_web.py``), with ``AppTest``.
 
-Nessuna chiave è scritta qui: ogni test ne genera una a caso."""
+Covers marking, verification, a syntax error shown as a warning, and the key never in the page nor
+in ``st.session_state``. The tests are skipped without Streamlit (extra ``[demo]``). No key is
+written here: every test generates a random one.
+
+Attributes:
+    st: The ``streamlit`` module, or the module is skipped.
+    FIXTURE: Small functions; the tests use the first two.
+    TIMEOUT: Timeout of every run of the page, in seconds.
+"""
 
 from __future__ import annotations
 
@@ -25,22 +31,39 @@ TIMEOUT = 60
 
 
 def _code() -> str:
+    """Returns the first two functions of the fixture, separated by two blank lines."""
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     return str(rows[0]["code"]) + "\n\n" + str(rows[1]["code"])
 
 
 @pytest.fixture
 def key(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
+    """Generates a random 64-bit key for the page, through the default key variable.
+
+    The other key variables of the page are removed, and the cache of Streamlit resources is
+    cleared before and after the test, because the key changes at every test.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment variables.
+
+    Yields:
+        The key.
+    """
     value = secrets.randbits(64)
     monkeypatch.setenv(demo.DEFAULT_KEY_ENV, str(value))
     monkeypatch.delenv(demo.WEB_KEY_FILE_ENV, raising=False)
     monkeypatch.delenv(demo.WEB_KEY_ENV_ENV, raising=False)
-    st.cache_resource.clear()  # la chiave cambia a ogni test
+    st.cache_resource.clear()
     yield value
     st.cache_resource.clear()
 
 
 def _app() -> AppTest:
+    """Starts the page and checks that it runs without exceptions.
+
+    Returns:
+        The running page.
+    """
     at = AppTest.from_file(str(demo.WEB_SCRIPT), default_timeout=TIMEOUT)
     at.run()
     assert not at.exception, at.exception
@@ -48,7 +71,15 @@ def _app() -> AppTest:
 
 
 def _texts(at: AppTest) -> str:
-    """Tutto ciò che la pagina mostra, più lo stato di sessione."""
+    """Returns everything the page shows, plus the session state.
+
+    Args:
+        at: The running page.
+
+    Returns:
+        Values, labels and deltas of the elements, and the keys and values of the session state, one
+        per line.
+    """
     parts: list[Any] = []
     for kind in ("markdown", "caption", "metric", "success", "error", "warning", "info",
                  "text_area", "text_input", "title", "subheader", "header"):  # fmt: skip
@@ -63,12 +94,23 @@ def _texts(at: AppTest) -> str:
 
 
 def _assert_no_key(at: AppTest, key: int) -> None:
+    """Checks that no form of the key appears in the page or in the session state.
+
+    Args:
+        at: The running page.
+        key: The key.
+    """
     text = _texts(at)
     for form in (str(key), hex(key), f"{key:x}", f"{key:016x}"):
         assert form not in text
 
 
 def test_mark_then_verify(key: int) -> None:
+    """Checks marking and then verification in the page.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     at.text_area(key="original_input").input(_code())
     at.button(key="mark_btn").click()
@@ -94,11 +136,16 @@ def test_mark_then_verify(key: int) -> None:
 
 
 def test_edited_code_is_not_detected(key: int) -> None:
+    """Checks the verification of an edited code (the original again, not marked).
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     at.text_area(key="original_input").input(_code())
     at.button(key="mark_btn").click()
     at.run()
-    at.text_area(key="marked_edit").input(_code())  # di nuovo l'originale, non marcato
+    at.text_area(key="marked_edit").input(_code())
     at.button(key="verify_btn").click()
     at.run()
     v = at.session_state["verify"]
@@ -111,6 +158,11 @@ def test_edited_code_is_not_detected(key: int) -> None:
 
 
 def test_syntax_error_is_a_warning(key: int) -> None:
+    """Checks that a syntax error is shown as a warning, in marking and in verification.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     at.text_area(key="original_input").input("def f(:\n    return 1\n")
     at.button(key="mark_btn").click()
@@ -126,6 +178,11 @@ def test_syntax_error_is_a_warning(key: int) -> None:
 
 
 def test_no_sites_is_a_warning(key: int) -> None:
+    """Checks that a code without sites is shown as a warning.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     at.text_area(key="original_input").input("import os\n")
     at.button(key="mark_btn").click()
@@ -134,6 +191,11 @@ def test_no_sites_is_a_warning(key: int) -> None:
 
 
 def test_bad_message_disables_the_buttons(key: int) -> None:
+    """Checks that an invalid message disables the buttons.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     at.text_input(key="message_hex").input("XYZ")
     at.run()
@@ -142,6 +204,11 @@ def test_bad_message_disables_the_buttons(key: int) -> None:
 
 
 def test_missing_key_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that a missing key is shown as a warning and leaves no buttons.
+
+    Args:
+        monkeypatch: Pytest fixture used to remove the key variables.
+    """
     monkeypatch.delenv(demo.DEFAULT_KEY_ENV, raising=False)
     monkeypatch.delenv(demo.WEB_KEY_FILE_ENV, raising=False)
     st.cache_resource.clear()
@@ -154,6 +221,12 @@ def test_missing_key_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_key_from_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that the page reads the key from a file.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to set the key variables.
+    """
     value = secrets.randbits(64)
     f = tmp_path / "k.txt"
     f.write_text(str(value), encoding="utf-8")
@@ -172,8 +245,15 @@ def test_key_from_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         st.cache_resource.clear()
 
 
-# ---------------------------------------------------------------------------- attacchi
 def _marked(at: AppTest) -> str:
+    """Marks the example in the page.
+
+    Args:
+        at: The running page.
+
+    Returns:
+        The marked code.
+    """
     at.text_area(key="original_input").input(_code())
     at.button(key="mark_btn").click()
     at.run()
@@ -183,6 +263,13 @@ def _marked(at: AppTest) -> str:
 
 
 def _apply(at: AppTest, attack_id: str, **params: Any) -> None:
+    """Applies an attack in the page.
+
+    Args:
+        at: The running page.
+        attack_id: Identifier of the attack.
+        **params: Values of the parameters of the attack, typed or selected in their widgets.
+    """
     at.selectbox(key="attack_id").set_value(attack_id)
     at.run()
     specs = {p.name: p for p in da.ATTACKS[attack_id].params}
@@ -198,6 +285,13 @@ def _apply(at: AppTest, attack_id: str, **params: Any) -> None:
 
 
 def test_mark_attack_verify_restore(key: int) -> None:
+    """Checks marking, two attacks, verification and restore of the marked code.
+
+    After the first attack the page shows two differences: marking and attack.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     marked = _marked(at)
     assert da.ATTACK_NOTE in [c.value for c in at.caption]
@@ -207,7 +301,7 @@ def test_mark_attack_verify_restore(key: int) -> None:
     assert at.text_area(key="marked_edit").value == first.code
     assert "The attacked code is still valid Python." in [s.value for s in at.success]
     diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
-    assert len(diff) == 2  # inserimento e attacco
+    assert len(diff) == 2
 
     _apply(at, "T2.5", n=2, position="around")
     second = da.apply_attack("T2.5", first.code, {"n": 2, "position": "around"})
@@ -234,6 +328,11 @@ def test_mark_attack_verify_restore(key: int) -> None:
 
 
 def test_attack_that_breaks_python_is_shown(key: int) -> None:
+    """Checks that an attack on invalid code is shown as failed.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     _marked(at)
     at.text_area(key="marked_edit").input("def f(:\n    return 1\n")
@@ -243,6 +342,12 @@ def test_attack_that_breaks_python_is_shown(key: int) -> None:
 
 
 def test_remark_hides_both_keys(key: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that re-marking in the page hides both keys.
+
+    Args:
+        key: Random key of the test.
+        monkeypatch: Pytest fixture used to fix the second key.
+    """
     second_key = secrets.randbits(64)
     real = secrets.randbits
     monkeypatch.setattr(secrets, "randbits", lambda n: second_key if n == 64 else real(n))
@@ -258,6 +363,12 @@ def test_remark_hides_both_keys(key: int, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_missing_tool_disables_the_attack(key: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that a missing tool disables its attack in the page.
+
+    Args:
+        key: Random key of the test.
+        monkeypatch: Pytest fixture used to hide the tools.
+    """
     monkeypatch.setattr(da, "_have_module", lambda module: False)
     at = _app()
     _marked(at)
@@ -273,6 +384,11 @@ def test_missing_tool_disables_the_attack(key: int, monkeypatch: pytest.MonkeyPa
 @pytest.mark.skipif(any(da.unavailable(a) for a in ("T1.1", "T1.2", "T4.1")),
                     reason=da.DEMO_EXTRA_HINT)  # fmt: skip
 def test_tool_attacks_in_the_page(key: int) -> None:
+    """Checks the three tool attacks in the page.
+
+    Args:
+        key: Random key of the test.
+    """
     at = _app()
     marked = _marked(at)
     code = marked

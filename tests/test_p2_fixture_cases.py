@@ -1,14 +1,20 @@
-"""Casi del criterio (a) di P2 (``tests/fixtures/p2_failures.jsonl``, attacco ``none``, file
-CodeNet): tutti i casi ``mcss`` e il ``rewrite_mismatch`` di ``multimark``.
+"""Cases of criterion (a) of P2: all ``mcss`` cases and the ``rewrite_mismatch`` of ``multimark``.
 
-Le chiavi del benchmark non sono nella fixture (le deriva ``MethodAdapter.key``): si usano chiavi
-nostre, con il messaggio atteso del caso. Dopo le correzioni MD20–MD25 inserimento e rilevazione
-con la stessa chiave e lo stesso messaggio devono dare:
+The cases come from ``tests/fixtures/p2_failures.jsonl`` (attack ``none``, CodeNet files). The
+keys of the benchmark are not in the fixture (``MethodAdapter.key`` derives them): the tests use
+keys of their own, with the expected message of the case. After the fixes MD20-MD25 (deviations
+from the MCSS paper, listed in ``docs/mcss_deviations.md``), embedding and detection with the
+same key and message must give:
 
-- inserimento riuscito (``OK``/``PARTIAL``), nessun sito saltato, nessun nome non scrivibile;
-- gli stessi siti prima e dopo (nessun sito perso o nuovo);
-- nessun voto sbagliato e nessun nome illeggibile, quindi una decodifica coerente: mai
-  ``inconsistent``, mai un messaggio diverso da quello atteso.
+- a successful embedding (``OK``/``PARTIAL``), no skipped site, no unwritable name;
+- the same sites before and after (no site lost or new);
+- no wrong vote and no unreadable name, hence a consistent decoding: never ``inconsistent``,
+  never a message different from the expected one.
+
+Attributes:
+    FIXTURE: Failures of P2.
+    KEYS: Keys used for every case.
+    CASES: The selected cases.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ KEYS = (1000, 1001, 1002, 20261117)
 
 
 def _cases() -> list[dict]:
+    """Returns the cases of ``mcss`` and those of ``multimark`` with a rewrite mismatch."""
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     return [r for r in rows if r["method"] == "mcss" or "embed_rewrite_mismatch" in r["reasons"]]
 
@@ -37,6 +44,7 @@ CASES = _cases()
 
 
 def test_fixture_selection() -> None:
+    """Checks that the selection has 30 ``mcss`` cases and 1 ``multimark`` case."""
     methods = [r["method"] for r in CASES]
     assert methods.count("mcss") == 30 and methods.count("multimark") == 1
 
@@ -47,6 +55,11 @@ def test_fixture_selection() -> None:
     ids=[f"{r['method']}-{r['sample_id'].split('/')[1]}-{r['reasons'][0]}" for r in CASES],
 )
 def test_fixture_case_decodes_consistently(case: dict) -> None:
+    """Checks embedding and detection of a case with every key of ``KEYS``.
+
+    Args:
+        case: Row of the fixture.
+    """
     cfg = mcss_profile() if case["method"] == "mcss" else multimark_base()
     code = case["original_code"]
     msg = [int(c) for c in case["expected_message"]]

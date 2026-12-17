@@ -1,4 +1,8 @@
-"""Inventario per campione e per dataset, e comando ``multimark.cli.inventory``."""
+"""Tests of the inventory per sample and per dataset, and of ``multimark.cli.inventory``.
+
+Attributes:
+    SAMPLE: A module with docstrings, a comment and one function with several sites.
+"""
 
 from __future__ import annotations
 
@@ -36,24 +40,33 @@ SAMPLE = src(
 
 
 def test_inventory_row() -> None:
+    """Checks the row of the inventory of ``SAMPLE``.
+
+    The sites are ``radius < 0`` (``compare_dir``), the append loop (``list_comp``), ``step + 1``
+    (``operand_order``) and the ``None`` check; the conditional expression is returned, not
+    assigned, so it is not a ``ternary`` site. The variables are ``result`` and ``values``
+    (``step`` is the target of the ``list_comp`` loop). The 9 lines of code are the import, the
+    ``def``, ``result``, the ``if``, ``return None``, ``values``, the ``for``, the append and the
+    last ``return``.
+    """
     row = inventory_code(SAMPLE)
     assert row["parse_ok"] is True
     assert row["n_functions"] == 1
-    assert row["n_sites_compare_dir"] == 1  # radius < 0
+    assert row["n_sites_compare_dir"] == 1
     assert row["n_sites_list_comp"] == 1
-    assert row["n_sites_operand_order"] == 1  # step + 1
+    assert row["n_sites_operand_order"] == 1
     assert row["n_sites_none_check"] == 1
-    assert row["n_sites_ternary"] == 0  # return, non assegnazione
-    assert row["n_vars"] == 2  # result, values (step è bersaglio di list_comp)
+    assert row["n_sites_ternary"] == 0
+    assert row["n_vars"] == 2
     assert row["n_sites_structural"] == sum(row[f"n_sites_{c}"] for c in CHANNELS)
     assert row["n_sites_total"] == row["n_sites_structural"] + row["n_vars"]
     assert row["n_bits_v1"] == row["n_sites_structural"] + 2 * row["n_vars"]
     assert row["n_duplicate_fids"] == 0
-    # righe di codice: import, def, result, if, return None, values, for, append, return
     assert row["loc"] == 9
 
 
 def test_inventory_module_level() -> None:
+    """Checks the counts of module variables with and without the option."""
     code = "total_count = 0\nfor item in range(3):\n    total_count += item\nprint(total_count)\n"
     off = inventory_code(code)
     on = inventory_code(code, module_level=True)
@@ -64,6 +77,11 @@ def test_inventory_module_level() -> None:
 
 
 def test_cli_module_level(tmp_path: Path) -> None:
+    """Checks the option ``--module-level`` of the command line.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inp = tmp_path / "in.jsonl"
     inp.write_text(json.dumps({"code": "total_count = 1\n"}) + "\n", encoding="utf-8")
     for flag, expected in (("off", 0), ("on", 1)):
@@ -82,6 +100,7 @@ def test_cli_module_level(tmp_path: Path) -> None:
 
 
 def test_inventory_options() -> None:
+    """Checks the options ``canonical``, ``guards`` and ``include_params`` of the inventory."""
     code = "def f(alpha, beta):\n    gamma = len(alpha) < len(beta)\n    return alpha < beta\n"
     assert inventory_code(code)["n_sites_compare_dir"] == 0
     assert inventory_code(code, canonical="paper")["n_sites_compare_dir"] == 1
@@ -91,6 +110,7 @@ def test_inventory_options() -> None:
 
 
 def test_inventory_duplicate_fids() -> None:
+    """Checks the count of functions and of duplicate ``fid``."""
     code = src(
         """
         class A:
@@ -113,17 +133,20 @@ def test_inventory_duplicate_fids() -> None:
 
 
 def test_inventory_syntax_error() -> None:
+    """Checks the row of a code that does not parse."""
     row = inventory_code("def f(:\n")
     assert row["parse_ok"] is False and row["error"].startswith("SyntaxError")
 
 
 def test_count_loc() -> None:
+    """Checks that comments, blank lines and docstrings are not lines of code."""
     code = 'x = """a\nb\nc"""\n\n# solo commento\ny = 1  # coda\n'
     assert count_loc(code) == 4
     assert count_loc('def f():\n    """doc"""\n    return 1\n') == 2
 
 
 def test_quantile_linear() -> None:
+    """Checks the quantile with linear interpolation."""
     assert quantile([1, 2, 3, 4], 0.5) == 2.5
     assert quantile([1, 2, 3, 4], 0.25) == 1.75
     assert quantile([7], 0.75) == 7
@@ -131,6 +154,10 @@ def test_quantile_linear() -> None:
 
 
 def test_summarize() -> None:
+    """Checks the summary of a dataset.
+
+    The last sample has 20 ``operand_order`` sites (``a + 0`` included) and 20 variables.
+    """
     rows = [
         {"parse_ok": False, "error": "SyntaxError"},
         *[inventory_code("def f(a):\n    return a < 1\n") for _ in range(3)],
@@ -138,7 +165,6 @@ def test_summarize() -> None:
     ]
     s = summarize(rows)
     assert s["n_samples"] == 5 and s["n_parsed"] == 4 and s["n_parse_errors"] == 1
-    # ultimo campione: 20 siti operand_order (a + 0 compreso) + 20 variabili
     assert rows[-1]["n_sites_operand_order"] == 20
     assert rows[-1]["n_sites_total"] == 40
     assert s["frac_total_ge_32"] == 0.25
@@ -152,6 +178,7 @@ def test_summarize() -> None:
 
 
 def test_summarize_empty() -> None:
+    """Checks the summary of an empty dataset."""
     s = summarize([])
     assert s["n_samples"] == 0 and math.isnan(s["frac_total_ge_32"])
     assert s["most_frequent_channel"] is None
@@ -159,6 +186,12 @@ def test_summarize_empty() -> None:
 
 @pytest.mark.parametrize("ext", [".csv", ".jsonl"])
 def test_cli(tmp_path: Path, ext: str) -> None:
+    """Checks the command line with CSV and JSON Lines output.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        ext: Extension of the output file.
+    """
     inp = tmp_path / "in.jsonl"
     records = [
         {"sample_id": "a", "code": "def f(a):\n    return a < 1\n"},
@@ -190,6 +223,11 @@ def test_cli(tmp_path: Path, ext: str) -> None:
 
 
 def test_cli_missing_field(tmp_path: Path) -> None:
+    """Checks that an input without the code field stops the command.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inp = tmp_path / "in.jsonl"
     inp.write_text('{"other": 1}\n', encoding="utf-8")
     with pytest.raises(SystemExit):

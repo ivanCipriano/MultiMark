@@ -1,6 +1,12 @@
-"""Le occorrenze di ``docs/reports/P0bis_candidati.md`` (tre esempi).
+"""The occurrences of ``docs/reports/P0bis_candidati.md`` (three examples).
 
-Se un test fallisce, il riconoscimento dei candidati è cambiato: il report va rigenerato e riletto.
+If a test fails, the recognition of the candidates has changed: the report must be regenerated
+and read again.
+
+Attributes:
+    A: Code of example 1, identical to that of the report.
+    B: Code of example 2, identical to that of the report.
+    C: Code of example 3, identical to that of the report.
 """
 
 from __future__ import annotations
@@ -8,7 +14,6 @@ from __future__ import annotations
 from multimark.candidates import added_sites, candidate_hits, rank_patterns, sample_row
 from multimark.inventory import inventory_code
 
-# Codice identico a quello del report.
 A = '''from typing import List, Optional
 
 
@@ -79,10 +84,19 @@ def near_misses(a, b, x, items):
 
 
 def hits(code: str) -> list:
+    """Returns the occurrences of the candidates of a code.
+
+    Args:
+        code: Source code.
+
+    Returns:
+        ``(counter without its 5-character prefix, line, column)`` of every occurrence.
+    """
     return [(c[5:], line, col) for c, line, col, _ in candidate_hits(code)]
 
 
 def test_example_1() -> None:
+    """Checks the occurrences and the number of sites of example 1."""
     assert hits(A) == [
         ("len_test_f1", 14, 7),
         ("bool_cmp_f1", 14, 7),
@@ -93,6 +107,7 @@ def test_example_1() -> None:
 
 
 def test_example_2() -> None:
+    """Checks occurrences, number of sites and sites added by both variants on example 2."""
     assert hits(B) == [
         ("len_test_f0", 2, 7),
         ("empty_str_f2", 2, 7),
@@ -119,6 +134,7 @@ def test_example_2() -> None:
 
 
 def test_example_3() -> None:
+    """Checks the occurrences and the number of sites of example 3."""
     assert hits(C) == [
         ("else_return_f0", 2, 4),
         ("bool_return_f0", 2, 4),

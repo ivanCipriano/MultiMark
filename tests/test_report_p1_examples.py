@@ -1,8 +1,15 @@
-"""I numeri di ``docs/reports/P1_esempi.md`` (tre esempi, chiave 20261711, messaggio «gpt4»,
-matrice ``dmin4`` della base, §3.8 [v1.2.2]).
+"""The numbers of ``docs/reports/P1_esempi.md``.
 
-Se un test fallisce, l'inserimento o la rilevazione sono cambiati: il report va rigenerato e
-riletto.
+Three examples, key 20261711, message "gpt4", the ``dmin4`` matrix of the base (§3.8 [v1.2.2]
+of ``PIPELINE_metodo.md``, the specification of the method). If a test fails, embedding or
+detection have changed: the report must be regenerated and read again.
+
+Attributes:
+    KEY: Watermark key of the report.
+    MSG: The message "gpt4" as bits.
+    E1: Code of example 1, identical to that of the report.
+    E2: Code of example 2, identical to that of the report.
+    E3: Code of example 3, identical to that of the report.
 """
 
 from __future__ import annotations
@@ -15,7 +22,6 @@ from multimark.embed import embed
 KEY = 20261711
 MSG = text_to_bits("gpt4")
 
-# Codice identico a quello del report.
 E1 = '''from typing import List, Optional
 
 
@@ -69,6 +75,14 @@ E3 = """def first_even(data, flag):
 
 
 def _run(code: str) -> tuple:
+    """Embeds ``MSG`` in a code with the ``multimark`` base and detects it.
+
+    Args:
+        code: Source code.
+
+    Returns:
+        The result of the embedding and that of the detection.
+    """
     cfg = multimark_base()
     r = embed(code, MSG, KEY, cfg)
     d = detect(r.code, MSG, KEY, cfg, registry_seed=20261001)
@@ -76,6 +90,7 @@ def _run(code: str) -> tuple:
 
 
 def test_example_1() -> None:
+    """Checks the numbers of example 1."""
     r, d = _run(E1)
     assert (r.status, r.extra["n_sites"], r.extra["skipped_sites"], r.extra["n_renamed"]) == (
         "PARTIAL", 4, 0, 1,
@@ -86,6 +101,7 @@ def test_example_1() -> None:
 
 
 def test_example_2() -> None:
+    """Checks the numbers of example 2."""
     r, d = _run(E2)
     assert (r.status, r.extra["n_sites"], r.extra["skipped_sites"], r.extra["n_renamed"]) == (
         "PARTIAL", 10, 0, 1,
@@ -99,8 +115,11 @@ def test_example_2() -> None:
 
 
 def test_example_3() -> None:
+    """Checks the numbers of example 3.
+
+    MD25: line 4 (a ``list_comp`` on the line of the ``if``) is no longer a site.
+    """
     r, d = _run(E3)
-    # MD25: la riga 4 (``list_comp`` sulla riga dell'``if``) non è più un sito
     assert (r.status, r.extra["n_sites"], r.extra["skipped_sites"]) == ("PARTIAL", 8, 0)
     assert "if flag: picked = [u for u in output]" in r.code and "return evens[0:1]" in r.code
     assert (d.extra["agreement"], d.extra["n_votes"]) == (8, 8)

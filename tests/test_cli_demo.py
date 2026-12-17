@@ -1,8 +1,19 @@
-"""Dimostratore ``multimark.cli.demo`` (P7.d): preimpostazioni uguali alle configurazioni congelate,
-chiave solo da file o variabile d'ambiente, ``mark``/``verify``/``show`` su un esempio piccolo.
+"""Tests of the demo ``multimark.cli.demo`` (P7.d).
 
-Nessuna chiave è scritta qui: ogni test ne genera una a caso (``secrets``) e la passa per variabile
-d'ambiente o per un file temporaneo."""
+The presets are the frozen configurations, the key comes only from a file or an environment
+variable, and ``mark``/``verify``/``show`` run on a small example. No key is written here: every
+test generates a random one (``secrets``) and passes it through an environment variable or a
+temporary file.
+
+Attributes:
+    FIXTURE: Small functions; the tests use the first two.
+    MESSAGE: The message as given on the command line.
+    BITS: The same message as a string of 24 bits.
+    FROZEN: Hyperparameters of the three points as in the freeze log of wm-bench
+        (``docs/milestone_logs/P6_freeze_*.txt``), with the names of the protocol (§3.11 of
+        ``PIPELINE_metodo.md``); the two ``multimark`` points list only their changes with
+        respect to the base.
+"""
 
 from __future__ import annotations
 
@@ -24,8 +35,6 @@ FIXTURE = Path(__file__).parent / "fixtures" / "tiny_functions.jsonl"
 MESSAGE = "0xabcdef"
 BITS = format(0xABCDEF, "024b")
 
-# Iperparametri dei tre punti come nel registro di congelamento di wm-bench
-# (docs/milestone_logs/P6_freeze_*.txt), con i nomi del protocollo (§3.11).
 FROZEN: dict[str, dict[str, Any]] = {
     "mcss_main": {"t": 2, "linking": "positional", "mask": "off", "canonical": "paper",
                   "names.variant": "V1", "names.proposer": "static",
@@ -42,11 +51,27 @@ FROZEN: dict[str, dict[str, Any]] = {
 
 
 def _native(hp: dict[str, Any]) -> dict[str, Any]:
+    """Returns hyperparameters with the names of the fields of ``Config``.
+
+    Args:
+        hp: Hyperparameters with the names of the protocol (dotted).
+
+    Returns:
+        The same values, with ``.`` replaced by ``_`` in the names.
+    """
     return {k.replace(".", "_"): v for k, v in hp.items()}
 
 
 @pytest.fixture
 def key(monkeypatch: pytest.MonkeyPatch) -> int:
+    """Generates a random 64-bit key and puts it in the default key variable of the demo.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment variable.
+
+    Returns:
+        The key.
+    """
     value = secrets.randbits(64)
     monkeypatch.setenv(demo.DEFAULT_KEY_ENV, str(value))
     return value
@@ -54,6 +79,14 @@ def key(monkeypatch: pytest.MonkeyPatch) -> int:
 
 @pytest.fixture
 def source(tmp_path: Path) -> Path:
+    """Writes the first two functions of the fixture to ``example.py``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+
+    Returns:
+        The path of the file.
+    """
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     path = tmp_path / "example.py"
     path.write_text(rows[0]["code"] + "\n\n" + rows[1]["code"], encoding="utf-8")
@@ -61,13 +94,21 @@ def source(tmp_path: Path) -> Path:
 
 
 def _run(*argv: str) -> tuple[int, str]:
+    """Runs the demo with some arguments and captures its output.
+
+    Args:
+        *argv: Arguments of the command line.
+
+    Returns:
+        The exit code and the output.
+    """
     out = io.StringIO()
     code = demo.main(list(argv), out=out)
     return code, out.getvalue()
 
 
-# ---------------------------------------------------------------------------- preimpostazioni
 def test_presets_are_the_frozen_configurations() -> None:
+    """Checks that the presets are the frozen configurations, with their hashes."""
     assert set(demo.PRESETS) == set(FROZEN)
     hashes = {name: p.config_hash for name, p in demo.PRESETS.items()}
     assert hashes == {"mcss_main": "1d3087c73439", "multimark_prudent": "e52b040770df",
@@ -81,12 +122,14 @@ def test_presets_are_the_frozen_configurations() -> None:
 
 
 def test_every_preset_has_a_frozen_threshold_per_model() -> None:
+    """Checks that every preset has a threshold for every model."""
     for p in demo.PRESETS.values():
         assert set(p.thresholds) == set(demo.MODELS)
         assert all(1.0 < tau < 2.0 for tau in p.thresholds.values())
 
 
 def test_demo_uses_only_the_public_api() -> None:
+    """Checks that the demo imports only ``Config``, ``detect`` and ``embed`` from the library."""
     tree = ast.parse(Path(demo.__file__).read_text(encoding="utf-8"))
     imported = {
         (n.module, a.name)
@@ -98,8 +141,13 @@ def test_demo_uses_only_the_public_api() -> None:
                         ("multimark.embed", "embed")}  # fmt: skip
 
 
-# ---------------------------------------------------------------------------- chiave e messaggio
 def test_key_from_env_and_from_file(key: int, tmp_path: Path) -> None:
+    """Checks reading the key from the environment and from a file.
+
+    Args:
+        key: Random key of the test.
+        tmp_path: Temporary directory of the test.
+    """
     assert demo.read_key(None, demo.DEFAULT_KEY_ENV) == key
     other = secrets.randbits(64)
     f = tmp_path / "k.txt"
@@ -108,6 +156,11 @@ def test_key_from_env_and_from_file(key: int, tmp_path: Path) -> None:
 
 
 def test_key_file_inside_the_repository_is_refused(tmp_path: Path) -> None:
+    """Checks that a key file inside the repository is refused.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     f = repo / "sub" / "k.txt"
@@ -118,6 +171,11 @@ def test_key_file_inside_the_repository_is_refused(tmp_path: Path) -> None:
 
 
 def test_missing_or_bad_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the errors for a missing, too large or non-integer key.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment variable.
+    """
     monkeypatch.delenv("MM_DEMO_TEST_KEY", raising=False)
     with pytest.raises(demo.DemoError, match="no key"):
         demo.read_key(None, "MM_DEMO_TEST_KEY")
@@ -130,11 +188,17 @@ def test_missing_or_bad_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_no_key_on_the_command_line(source: Path) -> None:
+    """Checks that the command line has no option for the key.
+
+    Args:
+        source: Example file.
+    """
     with pytest.raises(SystemExit):
         demo.build_parser().parse_args(["mark", str(source), "--message", "1", "--key", "5"])
 
 
 def test_parse_message() -> None:
+    """Checks the accepted message formats and the errors for invalid ones."""
     assert demo.parse_message(BITS) == BITS
     assert demo.parse_message("0xABCDEF") == BITS
     assert demo.parse_message(str(0xABCDEF)) == BITS
@@ -144,9 +208,18 @@ def test_parse_message() -> None:
             demo.parse_message(bad)
 
 
-# ---------------------------------------------------------------------------- sottocomandi
 @pytest.mark.parametrize("preset", sorted(demo.PRESETS))
 def test_mark_then_verify(preset: str, key: int, source: Path) -> None:
+    """Checks ``mark`` and then ``verify`` with a preset.
+
+    The marked file is the output of ``embed``, the original is unchanged, the key is not printed
+    and ``verify`` prints the score and the threshold of the library.
+
+    Args:
+        preset: Name of the preset.
+        key: Random key of the test.
+        source: Example file.
+    """
     original = source.read_text(encoding="utf-8")
     code, out = _run("mark", str(source), "--preset", preset, "--message", MESSAGE)
     assert code == 0, out
@@ -166,6 +239,12 @@ def test_mark_then_verify(preset: str, key: int, source: Path) -> None:
 
 
 def test_verify_scores_like_the_library_on_unmarked_code(key: int, source: Path) -> None:
+    """Checks that ``verify`` on unmarked code gives the score of the library.
+
+    Args:
+        key: Random key of the test.
+        source: Example file.
+    """
     p = demo.PRESETS["multimark_high_capacity"]
     code, out = _run("verify", str(source), "--preset", "multimark_high_capacity",
                      "--message", MESSAGE, "--model", "deepseek_coder_6p7b")  # fmt: skip
@@ -177,6 +256,12 @@ def test_verify_scores_like_the_library_on_unmarked_code(key: int, source: Path)
 
 
 def test_verify_without_message_gives_the_open_decoding(key: int, source: Path) -> None:
+    """Checks that ``verify`` without a message prints the open decoding.
+
+    Args:
+        key: Random key of the test.
+        source: Example file.
+    """
     assert _run("mark", str(source), "--preset", "mcss_main", "--message", MESSAGE)[0] == 0
     code, out = _run("verify", str(source.with_name("example.marked.py")), "--preset", "mcss_main")
     assert code == 0
@@ -184,6 +269,12 @@ def test_verify_without_message_gives_the_open_decoding(key: int, source: Path) 
 
 
 def test_mark_never_overwrites(key: int, source: Path) -> None:
+    """Checks that ``mark`` never overwrites a file.
+
+    Args:
+        key: Random key of the test.
+        source: Example file.
+    """
     assert _run("mark", str(source), "--message", MESSAGE)[0] == 0
     marked = source.with_name("example.marked.py")
     before = marked.read_text(encoding="utf-8")
@@ -193,6 +284,12 @@ def test_mark_never_overwrites(key: int, source: Path) -> None:
 
 
 def test_mark_without_sites_writes_nothing(key: int, tmp_path: Path) -> None:
+    """Checks that ``mark`` writes nothing when the code has no sites.
+
+    Args:
+        key: Random key of the test.
+        tmp_path: Temporary directory of the test.
+    """
     src = tmp_path / "empty.py"
     src.write_text("import os\n", encoding="utf-8")
     code, out = _run("mark", str(src), "--message", MESSAGE)
@@ -201,6 +298,14 @@ def test_mark_without_sites_writes_nothing(key: int, tmp_path: Path) -> None:
 
 
 def test_show_lists_sites_and_diff(key: int, source: Path) -> None:
+    """Checks that ``show`` lists the sites of the detection and the differences.
+
+    The removed lines are lines of the original; which lines change depends on the random key.
+
+    Args:
+        key: Random key of the test.
+        source: Example file.
+    """
     preset = "multimark_high_capacity"
     assert _run("mark", str(source), "--preset", preset, "--message", MESSAGE)[0] == 0
     code, out = _run("show", str(source), "--preset", preset)
@@ -213,10 +318,15 @@ def test_show_lists_sites_and_diff(key: int, source: Path) -> None:
     assert [r[1:] for r in rows] == [[c, str(rank), str(v)]
                                      for _f, _n, c, rank, _r, v in res.extra["sites"]]  # fmt: skip
     assert "--- " in out and "+++ " in out
-    # righe tolte = righe dell'originale (quali cambiano dipende dalla chiave casuale)
     removed = [line for line in out.splitlines() if line.startswith("-") and line[:3] != "---"]
     assert removed and all(line[1:] in source.read_text(encoding="utf-8") for line in removed)
 
 
 def test_errors_exit_with_2(key: int, tmp_path: Path) -> None:
+    """Checks that a missing file gives exit code 2.
+
+    Args:
+        key: Random key of the test.
+        tmp_path: Temporary directory of the test.
+    """
     assert _run("verify", str(tmp_path / "missing.py"), "--message", MESSAGE)[0] == 2

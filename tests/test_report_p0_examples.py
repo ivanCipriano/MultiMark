@@ -1,7 +1,14 @@
-"""Le affermazioni di ``docs/reports/P0_esempi.md`` (siti e non siti dei tre esempi).
+"""The claims of ``docs/reports/P0_esempi.md`` (sites and non-sites of the three examples).
 
-Se uno di questi test fallisce, il comportamento del riconoscimento è cambiato: il report va
-rigenerato e riletto.
+If one of these tests fails, the behaviour of the recognition has changed: the report must be
+regenerated and read again.
+
+Attributes:
+    P0: Reading options of the report: it describes the eight channels of MCSS, so the reading is
+        fixed to ``channels="mcss8"``.
+    A: Code of example 1, identical to that of the report (whose lines are numbered there).
+    B: Code of example 2, identical to that of the report.
+    C: Code of example 3, identical to that of the report.
 """
 
 from __future__ import annotations
@@ -14,10 +21,8 @@ from multimark.inventory import inventory_code
 from multimark.names import name_sites
 from multimark.sites import find_sites, find_sites_in_code, loop_form_targets
 
-# Il report di P0 descrive gli otto canali di MCSS: la lettura è fissata a channels="mcss8".
 P0 = ReadOptions(channels="mcss8")
 
-# Codice identico a quello del report (righe numerate lì).
 A = '''from typing import List
 
 
@@ -98,6 +103,15 @@ def shadow(list):
 
 
 def site_texts(code: str, guards: bool = True) -> set:
+    """Returns the channel and the first line of text of every site of a code.
+
+    Args:
+        code: Source code.
+        guards: Whether the guards are on.
+
+    Returns:
+        ``(channel, first line of the text of the site)`` of every site of the eight MCSS channels.
+    """
     return {
         (s.channel, (ast.get_source_segment(code, s.node) or "").split(chr(10))[0].strip())
         for s in find_sites_in_code(code, ReadOptions(guards=guards, channels="mcss8"))
@@ -105,6 +119,15 @@ def site_texts(code: str, guards: bool = True) -> set:
 
 
 def name_set(code: str, include_params: bool = False) -> set:
+    """Returns the names of the name sites of a code.
+
+    Args:
+        code: Source code.
+        include_params: Whether parameters are name sites.
+
+    Returns:
+        The names, without the targets of ``list_comp`` loops.
+    """
     index = AstIndex.from_code(code)
     targets = loop_form_targets(find_sites(index, P0), index)
     return {
@@ -114,6 +137,7 @@ def name_set(code: str, include_params: bool = False) -> set:
 
 
 def test_example_1_short_function() -> None:
+    """Checks the claims on example 1: a short function."""
     assert site_texts(A) == {("compare_dir", "balance < 0")}
     assert [s.value for s in find_sites_in_code(A, P0)] == [1]
     assert name_set(A) == {"balance", "op"}
@@ -124,6 +148,11 @@ def test_example_1_short_function() -> None:
 
 
 def test_example_2_functions_and_class() -> None:
+    """Checks the claims on example 2: functions and a class.
+
+    The ``[]`` of ``scaled = []`` belongs to the ``list_comp`` site: there is a single
+    ``empty_coll``, at line 4.
+    """
     sites = site_texts(B)
     assert sites == {
         ("empty_coll", "[]"),
@@ -136,7 +165,6 @@ def test_example_2_functions_and_class() -> None:
         ("operand_order", "100 * count"),
         ("none_check", "avg is None"),
     }
-    # il [] di `scaled = []` appartiene al sito list_comp: un solo empty_coll (riga 4)
     empties = [s for s in find_sites_in_code(B, P0) if s.channel == "empty_coll"]
     assert [s.lineno for s in empties] == [4]
     assert [u.fid for u in AstIndex.from_code(B).functions] == [
@@ -153,7 +181,11 @@ def test_example_2_functions_and_class() -> None:
 
 
 def test_example_3_near_sites() -> None:
-    # MD21: ``list`` è legato nel modulo (parametro di ``shadow``), quindi nemmeno ``[]`` è un sito
+    """Checks the claims on example 3: candidates that are not sites.
+
+    MD21: ``list`` is bound in the module (the parameter of ``shadow``), so not even ``[]`` is a
+    site.
+    """
     assert site_texts(C) == {
         ("operand_order", "x * 2"),
         ("operand_order", "x + 1"),
