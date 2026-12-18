@@ -171,7 +171,7 @@ the global `random` generator untouched.
 | Version | Used for | What it is |
 |---|---|---|
 | tag `p6-freeze` = `b2b6c18` | P6 | the commit of the submodule `third_party/multimark` of wm-bench, which stays there |
-| tag `thesis-p8` = branch `p8` = `3ffc8ff` | P8 | `b2b6c18` plus the patches 0001–0015 of `wm-bench/patches/multimark_p8/`; its tree is identical to the one recorded there (`tree_3ffc8ff.txt`) |
+| tag `thesis-p8` = `3ffc8ff` (called `p8` below) | P8 | `b2b6c18` plus the patches 0001–0015 of `wm-bench/patches/multimark_p8/`; its tree is identical to the one recorded there (`tree_3ffc8ff.txt`) |
 | tag `thesis-final` = `38218c4` | — | the `p8` library with documentation, English docstrings, tests and one refactoring without effects on behaviour; `main` continues from it with documentation changes only |
 
 How the equivalence was checked:
