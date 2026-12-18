@@ -170,9 +170,9 @@ the global `random` generator untouched.
 
 | Version | Used for | What it is |
 |---|---|---|
-| `b2b6c18` | P6 | the commit of the submodule `third_party/multimark` of wm-bench, which stays there |
-| branch `p8` = `3ffc8ff` | P8 | `b2b6c18` plus the patches 0001–0015 of `wm-bench/patches/multimark_p8/`; its tree is identical to the one recorded there (`tree_3ffc8ff.txt`) |
-| branch `cleanup` | — | the `p8` library with documentation, English docstrings, tests and one refactoring without effects on behaviour |
+| tag `p6-freeze` = `b2b6c18` | P6 | the commit of the submodule `third_party/multimark` of wm-bench, which stays there |
+| tag `thesis-p8` = branch `p8` = `3ffc8ff` | P8 | `b2b6c18` plus the patches 0001–0015 of `wm-bench/patches/multimark_p8/`; its tree is identical to the one recorded there (`tree_3ffc8ff.txt`) |
+| tag `thesis-final` = `38218c4` | — | the `p8` library with documentation, English docstrings, tests and one refactoring without effects on behaviour; `main` continues from it with documentation changes only |
 
 How the equivalence was checked:
 
@@ -181,11 +181,11 @@ How the equivalence was checked:
   expected outputs generated on `p8`. Apart from the demo (`multimark/cli/demo*.py`, P7.d), the
   patches of P8 change the library in two places: the free number of parity bits `parity_bits`
   (patch 0012) and `codec_check.analyse` with B < 9 (patch 0014).
-- **`cleanup` behaves like `p8`.** The full suite, equivalence tests included, gives the same
+- **`thesis-final` behaves like `p8`.** The full suite, equivalence tests included, gives the same
   result, test by test, as on `p8` plus the new tests (checked after the refactoring and at the
   end of every block of docstrings); the public interface (names and signatures of modules,
   classes and functions, default values) is identical to `p8`; every commit of docstrings and
   comments leaves the AST of every file unchanged.
 
-To use the library as in the thesis, check out `b2b6c18` for P6 or `p8` for P8. The branch
-`cleanup` gives the same outputs and is the one to read.
+To use the library as in the thesis, check out `p6-freeze` for P6 or `thesis-p8` for P8. The branch
+`main` gives the same outputs and is the one to read.
