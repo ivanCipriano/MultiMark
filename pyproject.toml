@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multimark"
+version = "0.0.1"
+description = "Post-hoc multi-bit watermark for Python code (MultiMark) and reimplementation of MCSS"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["libcst"]
+
+[project.optional-dependencies]
+neural = ["torch", "transformers"]
+# Web page of the demo (multimark/cli/demo_web.py, P7.d): streamlit is imported only there;
+# black, ruff and python-minifier (attacks T1.1, T1.2, T4.1, only in multimark/cli/demo_attacks.py)
+# with the versions pinned in wm-bench (requirements-bench-core.lock).
+demo = ["streamlit>=1.30", "black==24.10.0", "ruff==0.7.4", "python-minifier==2.11.3"]
+dev = ["pytest", "hypothesis", "ruff", "mypy<1.16", "black"]
+
+[project.scripts]
+multimark-inventory = "multimark.cli.inventory:main"
+multimark-candidates = "multimark.cli.candidates:main"
+multimark-selftest = "multimark.cli.selftest:main"
+multimark-codec-matrices = "multimark.cli.codec_matrices:main"
+multimark-demo = "multimark.cli.demo:main"
+
+[tool.setuptools.packages.find]
+include = ["multimark*"]
+
+[tool.setuptools.package-data]
+multimark = ["py.typed", "data/*.json"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# The code of the examples is identical to that of the report (HumanEval prompts with long lines).
+"tests/test_report_p0_examples.py" = ["E501"]
+"tests/test_report_p0bis_examples.py" = ["E501"]
+"tests/test_report_p1_examples.py" = ["E501"]
+
+[tool.ruff.lint.pyupgrade]
+# Python 3.9: no `X | Y` in types evaluated at runtime.
+keep-runtime-typing = true
+
+[tool.mypy]
+python_version = "3.9"
+files = ["multimark", "tests"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["hypothesis.*", "torch.*", "transformers.*", "streamlit.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
