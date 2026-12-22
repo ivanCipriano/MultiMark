@@ -18,6 +18,7 @@ shims and configurations of the benchmark live there, not here.
 | [`PROVENANCE.md`](PROVENANCE.md) | code and test data taken from other sources |
 | [`docs/reports/`](docs/reports) | worked examples of phases P0, P0-bis, P1 and P8 (those of P0, P0-bis and P1 are checked by the `test_report_*` tests) |
 | [`docs/milestone_logs/`](docs/milestone_logs) | outputs of the self-validation and of the codec matrix check |
+| [`results/`](results) | results of the thesis experiments, added after the tag `thesis-release` |
 
 The method is described in the docstrings: each module of `multimark/` explains its part ("Package
 layout" below says which module does what).
@@ -174,9 +175,10 @@ the global `random` generator untouched.
 
 ## Versions used in the thesis
 
-This repository contains the final version of the library in a single commit (tag
-`thesis-release`). The development history and the tags `p6-freeze`, `thesis-p8` and
-`thesis-final` of the table are in the repository
+The tag `thesis-release` contains the final version of the library in a single commit. The results
+of the experiments (`results/`) were added in a later commit and do not change the code.
+The development history and the tags `p6-freeze`, `thesis-p8` and `thesis-final` of the table are in
+the repository
 [MultiMark-frozen](https://github.com/ivanCipriano/MultiMark-frozen).
 
 | Version | Used for | What it is |

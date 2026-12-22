@@ -1,0 +1,107 @@
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{lllllllll}
+\toprule
+method & label & model\_id & level & language & phase & gpu & samples & seconds\_per\_sample \\
+\midrule
+acw &  & qwen25\_coder\_7b & L1 & python & generation & n/d & 2676 & 5.144 \\
+acw &  & qwen25\_coder\_7b & L1 & python & detection & n/d & 2676 & 5.056 \\
+acw &  & qwen25\_coder\_7b & L2 & python & generation & defq & 1200 & 1.461 \\
+acw &  & qwen25\_coder\_7b & L2 & python & detection & defq & 1200 & 1.521 \\
+acw &  & qwen25\_coder\_7b & L3 & python & generation & defq & 3564 & 1.473 \\
+acw &  & qwen25\_coder\_7b & L3 & python & detection & defq & 3564 & 1.525 \\
+acw &  & deepseek\_coder\_6p7b & L1 & python & generation & n/d & 2676 & 5.144 \\
+acw &  & deepseek\_coder\_6p7b & L1 & python & detection & n/d & 2676 & 4.976 \\
+acw &  & deepseek\_coder\_6p7b & L2 & python & generation & defq & 1200 & 1.461 \\
+acw &  & deepseek\_coder\_6p7b & L2 & python & detection & defq & 1200 & 1.521 \\
+acw &  & deepseek\_coder\_6p7b & L3 & python & generation & defq & 3564 & 2.447 \\
+acw &  & deepseek\_coder\_6p7b & L3 & python & detection & defq & 3564 & 2.622 \\
+stone &  & qwen25\_coder\_7b & L1 & python & generation & n/d & 2676 & 0.570 \\
+stone &  & qwen25\_coder\_7b & L1 & python & detection & n/d & 2676 & 0.046 \\
+stone &  & qwen25\_coder\_7b & L2 & python & generation & NVIDIA H100 80GB HBM3 & 1200 & 0.562 \\
+stone &  & qwen25\_coder\_7b & L2 & python & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.060 \\
+stone &  & qwen25\_coder\_7b & L3 & python & generation & NVIDIA H100 80GB HBM3 & 3000 & 0.659 \\
+stone &  & qwen25\_coder\_7b & L3 & python & detection & NVIDIA A100-SXM4-80GB & 3564 & 0.111 \\
+stone &  & qwen25\_coder\_7b & L1 & java & generation & n/d & 840 & 1.146 \\
+stone &  & qwen25\_coder\_7b & L1 & java & detection & n/d & 840 & 0.106 \\
+stone &  & qwen25\_coder\_7b & L2 & java & generation & NVIDIA H100 80GB HBM3 & 1200 & 0.795 \\
+stone &  & qwen25\_coder\_7b & L2 & java & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.089 \\
+stone &  & qwen25\_coder\_7b & L3 & java & generation & NVIDIA H100 80GB HBM3 & 3000 & 1.041 \\
+stone &  & qwen25\_coder\_7b & L3 & java & detection & NVIDIA A100-SXM4-80GB & 3000 & 0.097 \\
+stone &  & qwen25\_coder\_7b & L1 & cpp & generation & n/d & 840 & 0.589 \\
+stone &  & qwen25\_coder\_7b & L1 & cpp & detection & n/d & 840 & 0.075 \\
+stone &  & qwen25\_coder\_7b & L2 & cpp & generation & NVIDIA H100 80GB HBM3 & 1200 & 0.810 \\
+stone &  & qwen25\_coder\_7b & L2 & cpp & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.082 \\
+stone &  & qwen25\_coder\_7b & L3 & cpp & generation & NVIDIA H100 80GB HBM3 & 3000 & 0.832 \\
+stone &  & qwen25\_coder\_7b & L3 & cpp & detection & NVIDIA A100-SXM4-80GB & 3000 & 0.073 \\
+stone &  & deepseek\_coder\_6p7b & L1 & python & generation & n/d & 2676 & 0.430 \\
+stone &  & deepseek\_coder\_6p7b & L1 & python & detection & n/d & 2676 & 0.028 \\
+stone &  & deepseek\_coder\_6p7b & L2 & python & generation & NVIDIA H100 80GB HBM3 & 1200 & 0.639 \\
+stone &  & deepseek\_coder\_6p7b & L2 & python & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.052 \\
+stone &  & deepseek\_coder\_6p7b & L3 & python & generation & NVIDIA H100 80GB HBM3 & 3000 & 0.628 \\
+stone &  & deepseek\_coder\_6p7b & L3 & python & detection & NVIDIA A100-SXM4-80GB & 3564 & 0.076 \\
+stone &  & deepseek\_coder\_6p7b & L1 & java & generation & n/d & 840 & 1.183 \\
+stone &  & deepseek\_coder\_6p7b & L1 & java & detection & n/d & 840 & 0.079 \\
+stone &  & deepseek\_coder\_6p7b & L2 & java & generation & NVIDIA H100 80GB HBM3 & 1200 & 1.407 \\
+stone &  & deepseek\_coder\_6p7b & L2 & java & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.102 \\
+stone &  & deepseek\_coder\_6p7b & L3 & java & generation & NVIDIA H100 80GB HBM3 & 3000 & 1.032 \\
+stone &  & deepseek\_coder\_6p7b & L3 & java & detection & NVIDIA A100-SXM4-80GB & 3000 & 0.070 \\
+stone &  & deepseek\_coder\_6p7b & L1 & cpp & generation & n/d & 840 & 2.197 \\
+stone &  & deepseek\_coder\_6p7b & L1 & cpp & detection & n/d & 840 & 0.120 \\
+stone &  & deepseek\_coder\_6p7b & L2 & cpp & generation & NVIDIA H100 80GB HBM3 & 1200 & 2.645 \\
+stone &  & deepseek\_coder\_6p7b & L2 & cpp & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.091 \\
+stone &  & deepseek\_coder\_6p7b & L3 & cpp & generation & NVIDIA H100 80GB HBM3 & 3000 & 2.029 \\
+stone &  & deepseek\_coder\_6p7b & L3 & cpp & detection & NVIDIA A100-SXM4-80GB & 3000 & 0.059 \\
+mcgmark &  & qwen25\_coder\_7b & L1 & python & generation & n/d & 2676 & 4.207 \\
+mcgmark &  & qwen25\_coder\_7b & L1 & python & detection & n/d & 2676 & 0.026 \\
+mcgmark &  & qwen25\_coder\_7b & L2 & python & generation & NVIDIA H100 80GB HBM3 & 1200 & 4.640 \\
+mcgmark &  & qwen25\_coder\_7b & L2 & python & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.021 \\
+mcgmark &  & qwen25\_coder\_7b & L3 & python & generation & NVIDIA H100 80GB HBM3 & 3000 & 4.799 \\
+mcgmark &  & qwen25\_coder\_7b & L3 & python & detection & NVIDIA A100-SXM4-80GB & 3564 & 0.039 \\
+mcgmark &  & deepseek\_coder\_6p7b & L1 & python & generation & n/d & 2676 & 4.239 \\
+mcgmark &  & deepseek\_coder\_6p7b & L1 & python & detection & n/d & 2676 & 0.009 \\
+mcgmark &  & deepseek\_coder\_6p7b & L2 & python & generation & NVIDIA H100 80GB HBM3 & 1200 & 5.909 \\
+mcgmark &  & deepseek\_coder\_6p7b & L2 & python & detection & NVIDIA A100-SXM4-80GB & 1200 & 0.014 \\
+mcgmark &  & deepseek\_coder\_6p7b & L3 & python & generation & NVIDIA H100 80GB HBM3 & 3000 & 5.891 \\
+mcgmark &  & deepseek\_coder\_6p7b & L3 & python & detection & NVIDIA A100-SXM4-80GB & 3564 & 0.025 \\
+mcss & main & qwen25\_coder\_7b & L1 & python & generation & defq & 2676 & 0.015 \\
+mcss & main & qwen25\_coder\_7b & L1 & python & detection & defq & 2676 & 0.021 \\
+mcss & main & qwen25\_coder\_7b & L2 & python & generation & defq & 1200 & 0.027 \\
+mcss & main & qwen25\_coder\_7b & L2 & python & detection & defq & 1200 & 0.019 \\
+mcss & main & qwen25\_coder\_7b & L3 & python & generation & defq & 564 & 0.055 \\
+mcss & main & qwen25\_coder\_7b & L3 & python & detection & defq & 564 & 0.023 \\
+mcss & main & deepseek\_coder\_6p7b & L1 & python & generation & defq & 2676 & 0.013 \\
+mcss & main & deepseek\_coder\_6p7b & L1 & python & detection & defq & 2676 & 0.021 \\
+mcss & main & deepseek\_coder\_6p7b & L2 & python & generation & defq & 1200 & 0.025 \\
+mcss & main & deepseek\_coder\_6p7b & L2 & python & detection & defq & 1200 & 0.018 \\
+mcss & main & deepseek\_coder\_6p7b & L3 & python & generation & defq & 564 & 0.050 \\
+mcss & main & deepseek\_coder\_6p7b & L3 & python & detection & defq & 564 & 0.021 \\
+multimark & prudent & qwen25\_coder\_7b & L1 & python & generation & defq & 2676 & 0.010 \\
+multimark & prudent & qwen25\_coder\_7b & L1 & python & detection & defq & 2676 & 0.014 \\
+multimark & prudent & qwen25\_coder\_7b & L2 & python & generation & defq & 1200 & 0.027 \\
+multimark & prudent & qwen25\_coder\_7b & L2 & python & detection & defq & 1200 & 0.019 \\
+multimark & prudent & qwen25\_coder\_7b & L3 & python & generation & defq & 564 & 0.049 \\
+multimark & prudent & qwen25\_coder\_7b & L3 & python & detection & defq & 564 & 0.020 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L1 & python & generation & defq & 2676 & 0.013 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L1 & python & detection & defq & 2676 & 0.017 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L2 & python & generation & defq & 1200 & 0.030 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L2 & python & detection & defq & 1200 & 0.021 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L3 & python & generation & defq & 564 & 0.058 \\
+multimark & high\_capacity & qwen25\_coder\_7b & L3 & python & detection & defq & 564 & 0.020 \\
+multimark & prudent & deepseek\_coder\_6p7b & L1 & python & generation & defq & 2676 & 0.009 \\
+multimark & prudent & deepseek\_coder\_6p7b & L1 & python & detection & defq & 2676 & 0.012 \\
+multimark & prudent & deepseek\_coder\_6p7b & L2 & python & generation & defq & 1200 & 0.022 \\
+multimark & prudent & deepseek\_coder\_6p7b & L2 & python & detection & defq & 1200 & 0.016 \\
+multimark & prudent & deepseek\_coder\_6p7b & L3 & python & generation & defq & 564 & 0.045 \\
+multimark & prudent & deepseek\_coder\_6p7b & L3 & python & detection & defq & 564 & 0.018 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L1 & python & generation & defq & 2676 & 0.013 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L1 & python & detection & defq & 2676 & 0.017 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L2 & python & generation & defq & 1200 & 0.027 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L2 & python & detection & defq & 1200 & 0.018 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L3 & python & generation & defq & 564 & 0.056 \\
+multimark & high\_capacity & deepseek\_coder\_6p7b & L3 & python & detection & defq & 564 & 0.020 \\
+\bottomrule
+\end{tabular}
+\caption{Secondi per campione (worker); MCGMark: tempi con la patch 0003 (solo prestazioni); speed-up della 0003 sull'oracle 3,11x (568,8 s -> 182,7 s su 9 generazioni, A100 80 GB; audit di MCGMark, Tempi).}
+\end{table}

@@ -1,0 +1,97 @@
+method,label,model_id,level,language,phase,gpu,samples,seconds_per_sample
+acw,,qwen25_coder_7b,L1,python,generation,n/d,2676,5.143703378475527
+acw,,qwen25_coder_7b,L1,python,detection,n/d,2676,5.056167328280909
+acw,,qwen25_coder_7b,L2,python,generation,defq,1200,1.4611291163197406
+acw,,qwen25_coder_7b,L2,python,detection,defq,1200,1.5206668211054029
+acw,,qwen25_coder_7b,L3,python,generation,defq,3564,1.4727736736695007
+acw,,qwen25_coder_7b,L3,python,detection,defq,3564,1.5248281391333511
+acw,,deepseek_coder_6p7b,L1,python,generation,n/d,2676,5.1436636179413835
+acw,,deepseek_coder_6p7b,L1,python,detection,n/d,2676,4.975541152260066
+acw,,deepseek_coder_6p7b,L2,python,generation,defq,1200,1.4605987661285276
+acw,,deepseek_coder_6p7b,L2,python,detection,defq,1200,1.5206366377102734
+acw,,deepseek_coder_6p7b,L3,python,generation,defq,3564,2.446860586309617
+acw,,deepseek_coder_6p7b,L3,python,detection,defq,3564,2.6215004690557895
+stone,,qwen25_coder_7b,L1,python,generation,n/d,2676,0.570425317582436
+stone,,qwen25_coder_7b,L1,python,detection,n/d,2676,0.04567328341570105
+stone,,qwen25_coder_7b,L2,python,generation,NVIDIA H100 80GB HBM3,1200,0.5622120331169586
+stone,,qwen25_coder_7b,L2,python,detection,NVIDIA A100-SXM4-80GB,1200,0.060376905476587125
+stone,,qwen25_coder_7b,L3,python,generation,NVIDIA H100 80GB HBM3,3000,0.6588252975599197
+stone,,qwen25_coder_7b,L3,python,detection,NVIDIA A100-SXM4-80GB,3564,0.11087319277892034
+stone,,qwen25_coder_7b,L1,java,generation,n/d,840,1.1459346472945369
+stone,,qwen25_coder_7b,L1,java,detection,n/d,840,0.10580873678208307
+stone,,qwen25_coder_7b,L2,java,generation,NVIDIA H100 80GB HBM3,1200,0.7953877264789009
+stone,,qwen25_coder_7b,L2,java,detection,NVIDIA A100-SXM4-80GB,1200,0.08919334838986591
+stone,,qwen25_coder_7b,L3,java,generation,NVIDIA H100 80GB HBM3,3000,1.041040923668073
+stone,,qwen25_coder_7b,L3,java,detection,NVIDIA A100-SXM4-80GB,3000,0.0965616328616549
+stone,,qwen25_coder_7b,L1,cpp,generation,n/d,840,0.5888627361253984
+stone,,qwen25_coder_7b,L1,cpp,detection,n/d,840,0.07491122409451886
+stone,,qwen25_coder_7b,L2,cpp,generation,NVIDIA H100 80GB HBM3,1200,0.8101205616859568
+stone,,qwen25_coder_7b,L2,cpp,detection,NVIDIA A100-SXM4-80GB,1200,0.08190120501691127
+stone,,qwen25_coder_7b,L3,cpp,generation,NVIDIA H100 80GB HBM3,3000,0.8324002016990769
+stone,,qwen25_coder_7b,L3,cpp,detection,NVIDIA A100-SXM4-80GB,3000,0.07342050186276902
+stone,,deepseek_coder_6p7b,L1,python,generation,n/d,2676,0.4301453706054846
+stone,,deepseek_coder_6p7b,L1,python,detection,n/d,2676,0.02832835001989493
+stone,,deepseek_coder_6p7b,L2,python,generation,NVIDIA H100 80GB HBM3,1200,0.6388172050394738
+stone,,deepseek_coder_6p7b,L2,python,detection,NVIDIA A100-SXM4-80GB,1200,0.05197227220021887
+stone,,deepseek_coder_6p7b,L3,python,generation,NVIDIA H100 80GB HBM3,3000,0.6276481292351785
+stone,,deepseek_coder_6p7b,L3,python,detection,NVIDIA A100-SXM4-80GB,3564,0.07646032064665052
+stone,,deepseek_coder_6p7b,L1,java,generation,n/d,840,1.1834313238082586
+stone,,deepseek_coder_6p7b,L1,java,detection,n/d,840,0.07878157484727645
+stone,,deepseek_coder_6p7b,L2,java,generation,NVIDIA H100 80GB HBM3,1200,1.407039279799593
+stone,,deepseek_coder_6p7b,L2,java,detection,NVIDIA A100-SXM4-80GB,1200,0.10175589314982063
+stone,,deepseek_coder_6p7b,L3,java,generation,NVIDIA H100 80GB HBM3,3000,1.03221973995213
+stone,,deepseek_coder_6p7b,L3,java,detection,NVIDIA A100-SXM4-80GB,3000,0.07012748190983742
+stone,,deepseek_coder_6p7b,L1,cpp,generation,n/d,840,2.1973608319168023
+stone,,deepseek_coder_6p7b,L1,cpp,detection,n/d,840,0.12049947941434636
+stone,,deepseek_coder_6p7b,L2,cpp,generation,NVIDIA H100 80GB HBM3,1200,2.6454854008070336
+stone,,deepseek_coder_6p7b,L2,cpp,detection,NVIDIA A100-SXM4-80GB,1200,0.09101983557169054
+stone,,deepseek_coder_6p7b,L3,cpp,generation,NVIDIA H100 80GB HBM3,3000,2.0289036802232006
+stone,,deepseek_coder_6p7b,L3,cpp,detection,NVIDIA A100-SXM4-80GB,3000,0.05866676569716461
+mcgmark,,qwen25_coder_7b,L1,python,generation,n/d,2676,4.207375366622787
+mcgmark,,qwen25_coder_7b,L1,python,detection,n/d,2676,0.02611709481113213
+mcgmark,,qwen25_coder_7b,L2,python,generation,NVIDIA H100 80GB HBM3,1200,4.639719350455174
+mcgmark,,qwen25_coder_7b,L2,python,detection,NVIDIA A100-SXM4-80GB,1200,0.020591980202201134
+mcgmark,,qwen25_coder_7b,L3,python,generation,NVIDIA H100 80GB HBM3,3000,4.798531899686592
+mcgmark,,qwen25_coder_7b,L3,python,detection,NVIDIA A100-SXM4-80GB,3564,0.03903708481985039
+mcgmark,,deepseek_coder_6p7b,L1,python,generation,n/d,2676,4.239235351990887
+mcgmark,,deepseek_coder_6p7b,L1,python,detection,n/d,2676,0.008547503467418132
+mcgmark,,deepseek_coder_6p7b,L2,python,generation,NVIDIA H100 80GB HBM3,1200,5.90869612907758
+mcgmark,,deepseek_coder_6p7b,L2,python,detection,NVIDIA A100-SXM4-80GB,1200,0.014148010221591296
+mcgmark,,deepseek_coder_6p7b,L3,python,generation,NVIDIA H100 80GB HBM3,3000,5.890919428661155
+mcgmark,,deepseek_coder_6p7b,L3,python,detection,NVIDIA A100-SXM4-80GB,3564,0.025190355124105685
+mcss,main,qwen25_coder_7b,L1,python,generation,defq,2676,0.014852170543244
+mcss,main,qwen25_coder_7b,L1,python,detection,defq,2676,0.020690856702576678
+mcss,main,qwen25_coder_7b,L2,python,generation,defq,1200,0.027313539019184343
+mcss,main,qwen25_coder_7b,L2,python,detection,defq,1200,0.019464725629950407
+mcss,main,qwen25_coder_7b,L3,python,generation,defq,564,0.05547155332768085
+mcss,main,qwen25_coder_7b,L3,python,detection,defq,564,0.022559073073327118
+mcss,main,deepseek_coder_6p7b,L1,python,generation,defq,2676,0.012821849358871214
+mcss,main,deepseek_coder_6p7b,L1,python,detection,defq,2676,0.021005756231108386
+mcss,main,deepseek_coder_6p7b,L2,python,generation,defq,1200,0.024894539898280832
+mcss,main,deepseek_coder_6p7b,L2,python,detection,defq,1200,0.01789641996806798
+mcss,main,deepseek_coder_6p7b,L3,python,generation,defq,564,0.05015162839174456
+mcss,main,deepseek_coder_6p7b,L3,python,detection,defq,564,0.020743970258049138
+multimark,prudent,qwen25_coder_7b,L1,python,generation,defq,2676,0.00993372229185799
+multimark,prudent,qwen25_coder_7b,L1,python,detection,defq,2676,0.013512232194874596
+multimark,prudent,qwen25_coder_7b,L2,python,generation,defq,1200,0.027025761900780102
+multimark,prudent,qwen25_coder_7b,L2,python,detection,defq,1200,0.019161945873541603
+multimark,prudent,qwen25_coder_7b,L3,python,generation,defq,564,0.04875239331262014
+multimark,prudent,qwen25_coder_7b,L3,python,detection,defq,564,0.019828994405052976
+multimark,high_capacity,qwen25_coder_7b,L1,python,generation,defq,2676,0.01317389244198909
+multimark,high_capacity,qwen25_coder_7b,L1,python,detection,defq,2676,0.017041783741228448
+multimark,high_capacity,qwen25_coder_7b,L2,python,generation,defq,1200,0.029901019987106946
+multimark,high_capacity,qwen25_coder_7b,L2,python,detection,defq,1200,0.021445896603593913
+multimark,high_capacity,qwen25_coder_7b,L3,python,generation,defq,564,0.057668324526075725
+multimark,high_capacity,qwen25_coder_7b,L3,python,detection,defq,564,0.020369345632692177
+multimark,prudent,deepseek_coder_6p7b,L1,python,generation,defq,2676,0.008545428528010175
+multimark,prudent,deepseek_coder_6p7b,L1,python,detection,defq,2676,0.011755139337259558
+multimark,prudent,deepseek_coder_6p7b,L2,python,generation,defq,1200,0.02220375991775654
+multimark,prudent,deepseek_coder_6p7b,L2,python,detection,defq,1200,0.015888131028138255
+multimark,prudent,deepseek_coder_6p7b,L3,python,generation,defq,564,0.045453507700069735
+multimark,prudent,deepseek_coder_6p7b,L3,python,detection,defq,564,0.01823182739292648
+multimark,high_capacity,deepseek_coder_6p7b,L1,python,generation,defq,2676,0.01265960154931899
+multimark,high_capacity,deepseek_coder_6p7b,L1,python,detection,defq,2676,0.016980404739709423
+multimark,high_capacity,deepseek_coder_6p7b,L2,python,generation,defq,1200,0.027004258073866368
+multimark,high_capacity,deepseek_coder_6p7b,L2,python,detection,defq,1200,0.018353978025940403
+multimark,high_capacity,deepseek_coder_6p7b,L3,python,generation,defq,564,0.05565714260896813
+multimark,high_capacity,deepseek_coder_6p7b,L3,python,detection,defq,564,0.01994269299370415
